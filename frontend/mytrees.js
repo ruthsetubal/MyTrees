@@ -127,6 +127,22 @@
         return n === 0 ? 0.0 : diffs / n;
     }
 
+    // Hamming distance: absolute count of differing character states, with NO
+    // evolutionary model applied. Correct metric for morphological / discrete
+    // ("Standard") data. Gaps and missing states ('-', '?') are ignored.
+    function hammingDistance(seq1, seq2) {
+        let diffs = 0;
+        const len = Math.min(seq1.length, seq2.length);
+        for (let i = 0; i < len; i++) {
+            const a = seq1[i].toUpperCase();
+            const b = seq2[i].toUpperCase();
+            if (a !== '-' && a !== '?' && b !== '-' && b !== '?' && a !== b) {
+                diffs++;
+            }
+        }
+        return diffs;
+    }
+
     function jc69(seq1, seq2) {
         const p = pDistance(seq1, seq2);
         if (p >= 0.75) return 5.0;
@@ -291,7 +307,9 @@
                 const s1 = seqs[taxa[i]];
                 const s2 = seqs[taxa[j]];
                 let d = 0.0;
-                if (model === 'p-distance') {
+                if (model === 'hamming' || model === 'none') {
+                    d = hammingDistance(s1, s2);
+                } else if (model === 'p-distance') {
                     d = pDistance(s1, s2);
                 } else if (model === 'JC69') {
                     d = jc69(s1, s2);
@@ -417,6 +435,191 @@
         }
 
         return seqs;
+    };
+
+    function cleanCharacterStates(s) {
+        if (!s) return "";
+        return s
+            .replace(/\[[^\]]*\]/g, '?')
+            .replace(/\([^)]*\)/g, '?')
+            .replace(/\{[^}]*\}/g, '?')
+            .replace(/\d+[\/\&,]\d+/g, '?')
+            .replace(/\./g, '?')
+            .replace(/\s+/g, '');
+    }
+
+    function splitTaxonAndStates(line) {
+        line = (line || "").trim();
+        if (!line) return null;
+
+        // CSV check
+        if (line.includes(',') && !line.startsWith('#') && !line.startsWith('[')) {
+            const parts = line.split(',').map(p => p.trim());
+            if (parts.length >= 2) {
+                const name = parts[0].replace(/^['"]|['"]$/g, '');
+                const states = cleanCharacterStates(parts.slice(1).join(''));
+                return { name, states };
+            }
+        }
+
+        // Quoted taxon name: 'Taxon Name' or "Taxon Name"
+        const m = line.match(/^\s*(['"])(.*?)\1\s*(.*)$/);
+        if (m) {
+            const name = m[2].trim();
+            const states = cleanCharacterStates(m[3]);
+            return { name, states };
+        }
+
+        // Unquoted: tokens
+        const tokens = line.split(/\s+/);
+        if (tokens.length < 2) return null;
+
+        // If last token is a contiguous string of states
+        const last = tokens[tokens.length - 1];
+        if (last.length > 1 && /^[0-9A-Za-z\-\?\.\/\[\]\(\)\{\}\&]+$/.test(last) && /[0-9\?\-\.]/.test(last)) {
+            const name = tokens.slice(0, -1).join(' ');
+            return { name, states: cleanCharacterStates(last) };
+        }
+
+        // Space-separated states: scan backwards
+        const stateTokens = [];
+        let idx = tokens.length - 1;
+        while (idx >= 1) {
+            const tok = tokens[idx];
+            if (/^(\d+|[A-Za-z]|-|\?|\.|\d+\/\d+|\d+&\d+|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})$/.test(tok)) {
+                if (/^\d+$/.test(tok) || ['-', '?', '.'].includes(tok) || tok.includes('/') || tok.includes('&') || ['[', '(', '{'].includes(tok[0])) {
+                    stateTokens.push(tok);
+                    idx--;
+                    continue;
+                } else if (tok.length === 1 && /^[A-Za-z]$/.test(tok) && stateTokens.length > 0) {
+                    stateTokens.push(tok);
+                    idx--;
+                    continue;
+                }
+            }
+            break;
+        }
+
+        if (stateTokens.length > 0) {
+            stateTokens.reverse();
+            const name = tokens.slice(0, idx + 1).join(' ');
+            return { name, states: cleanCharacterStates(stateTokens.join('')) };
+        }
+
+        return {
+            name: tokens[0].replace(/^['"]|['"]$/g, ''),
+            states: cleanCharacterStates(tokens.slice(1).join(''))
+        };
+    }
+
+    MyTreesEngine.parseNEXUS = function(text) {
+        text = (text || '').replace(/\[.*?\]/gs, ' ');
+        let m = text.match(/\bMATRIX\b(.*?);/is);
+        if (!m) m = text.match(/\bMATRIX\b(.*?)(\bEND\b|;|$)/is);
+        if (!m) return {};
+        const body = m[1];
+        const seqs = {};
+        const order = [];
+        for (const raw of body.split(/\r?\n/)) {
+            const line = raw.trim();
+            if (!line || line.startsWith(';')) continue;
+            const res = splitTaxonAndStates(line);
+            if (!res || !res.name || !res.states) continue;
+            if (seqs[res.name]) {
+                seqs[res.name] += res.states;
+            } else {
+                seqs[res.name] = res.states;
+                order.push(res.name);
+            }
+        }
+        const out = {};
+        for (const n of order) out[n] = seqs[n];
+        return out;
+    };
+
+    MyTreesEngine.parseTNT = function(text) {
+        const m = (text || '').match(/\bxread\b/i);
+        if (!m) return {};
+        const rest = text.substring(m.index + m[0].length);
+        const lines = rest.split(/\r?\n/);
+        let dimIdx = null;
+        let ntax = null;
+        for (let i = 0; i < lines.length; i++) {
+            const mm = lines[i].match(/\b(\d+)\s+(\d+)\b/);
+            if (mm && !/[A-Za-z]/.test(lines[i].replace(/xread|nstates/gi, ''))) {
+                dimIdx = i;
+                ntax = parseInt(mm[2], 10);
+                break;
+            }
+        }
+        const dataLines = dimIdx !== null ? lines.slice(dimIdx + 1) : lines;
+        const seqs = {};
+        const order = [];
+        for (const ln of dataLines) {
+            const s = ln.trim();
+            if (!s) continue;
+            if (s[0] === ';') break;
+            const res = splitTaxonAndStates(s);
+            if (!res || !res.name || !res.states) continue;
+            if (!/[0-9\?\-ACGT]/i.test(res.states)) continue;
+            if (seqs[res.name]) {
+                seqs[res.name] += res.states;
+            } else if (ntax === null || order.length < ntax) {
+                seqs[res.name] = res.states;
+                order.push(res.name);
+            }
+        }
+        const out = {};
+        for (const n of order) out[n] = seqs[n];
+        return out;
+    };
+
+    MyTreesEngine.parseCharacterMatrix = function(text) {
+        const lines = (text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        if (!lines.length) return {};
+        const seqs = {};
+        const order = [];
+        for (const line of lines) {
+            if (['#', '//', '/*', '!', '['].some(c => line.startsWith(c))) continue;
+            const res = splitTaxonAndStates(line);
+            if (!res || !res.name || !res.states) continue;
+            if (!/[0-9\?\-\.]/.test(res.states)) continue;
+            if (seqs[res.name]) {
+                seqs[res.name] += res.states;
+            } else {
+                seqs[res.name] = res.states;
+                order.push(res.name);
+            }
+        }
+        if (order.length && ['taxon', 'taxa', 'species', 'especie', 'name', 'character', 'characters'].includes(order[0].toLowerCase())) {
+            delete seqs[order[0]];
+            order.shift();
+        }
+        const out = {};
+        for (const n of order) out[n] = seqs[n];
+        return out;
+    };
+
+    MyTreesEngine.parseAlignmentAuto = function(text) {
+        const s = (text || '').trim();
+        if (!s) return {};
+        if (s.startsWith('>')) return MyTreesEngine.parseFASTA(s);
+        if (/\bxread\b/i.test(s)) {
+            const res = MyTreesEngine.parseTNT(s);
+            if (Object.keys(res).length > 0) return res;
+        }
+        if (s.toUpperCase().startsWith('#NEXUS') || /\bMATRIX\b/i.test(s)) {
+            const res = MyTreesEngine.parseNEXUS(s);
+            if (Object.keys(res).length > 0) return res;
+        }
+        const first = s.split(/\r?\n/)[0].trim().split(/\s+/);
+        if (first.length === 2 && /^\d+$/.test(first[0]) && /^\d+$/.test(first[1])) {
+            const res = MyTreesEngine.parsePHYLIPAlignment(s);
+            if (Object.keys(res).length > 0) return res;
+        }
+        const cm = MyTreesEngine.parseCharacterMatrix(s);
+        if (Object.keys(cm).length > 0) return cm;
+        return MyTreesEngine.parseTNT(s) || MyTreesEngine.parseNEXUS(s) || MyTreesEngine.parsePHYLIPAlignment(s) || MyTreesEngine.parseFASTA(s);
     };
 
     MyTreesEngine.parsePHYLIPMatrix = function(text) {

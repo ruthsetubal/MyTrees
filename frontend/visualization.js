@@ -9,33 +9,41 @@
 
     const MyTreesViz = {
         tree: null,
-        layout: 'rectangular-phylogram', // rectangular-phylogram, rectangular-cladogram, circular-phylogram, circular-cladogram
+        layout: 'rectangular-cladogram', // rectangular-cladogram, rectangular-phylogram, slanted-cladogram, circular-phylogram, circular-cladogram
         widthScale: 1.0,
         heightScale: 1.0,
         labelSizeScale: 1.0,
         backgroundColor: '#ffffff',
-        tipMarkers: { show: false, shape: 'circle', color: '#0f4c64', size: 4 },
+        defaultBranchColor: '#111111',
+        defaultBranchWidth: 1.8,
+        alignTipLabels: true,          // FigTree style: align tip names on the right
+        showGuideLines: true,          // FigTree style: subtle dotted lines to aligned labels
+        italicTaxa: true,              // Format scientific binomial names in italics
+        cleanTaxaNames: true,          // Replace '_' with space in taxon names
+        showNodeDots: false,           // FigTree publication style: clean 90° miter joins without circles
+        rootStemLength: 35,            // Horizontal stem branch anchoring the root
+        tipMarkers: { show: false, shape: 'circle', color: '#111111', size: 3 },
         showScaleBar: false,
         selectedNode: null,
         nodeStyles: new Map(), // node -> { stroke, strokeWidth, strokeDasharray }
         collapsedNodes: new Set(), // Set of TreeNode objects that are collapsed
         labelsConfig: {
             showTaxa: true,
-            taxaColor: '#0f4c64',
+            taxaColor: '#111111',
             taxaSize: 12,
-            taxaFont: 'Inter',
+            taxaFont: "'Times New Roman', Times, serif",
             taxaWeight: '400',
             
-            showBootstrap: false,
-            bootstrapColor: '#2b9e9e',
+            showBootstrap: true,
+            bootstrapColor: '#111111',
             bootstrapSize: 10,
-            bootstrapFont: 'IBM Plex Mono',
-            bootstrapWeight: '500',
+            bootstrapFont: "'Times New Roman', Times, serif",
+            bootstrapWeight: '600',
             
             showBranchLength: false,
-            branchLengthColor: '#5b7083',
+            branchLengthColor: '#555555',
             branchLengthSize: 9,
-            branchLengthFont: 'IBM Plex Mono',
+            branchLengthFont: "'IBM Plex Mono', monospace",
             branchLengthWeight: '400'
         },
         onNodeSelectedCallback: null
@@ -68,6 +76,14 @@
             nodeStyles: new Map(this.nodeStyles),
             labelsConfig: JSON.parse(JSON.stringify(this.labelsConfig)),
             backgroundColor: this.backgroundColor,
+            defaultBranchColor: this.defaultBranchColor,
+            defaultBranchWidth: this.defaultBranchWidth,
+            alignTipLabels: this.alignTipLabels,
+            showGuideLines: this.showGuideLines,
+            italicTaxa: this.italicTaxa,
+            cleanTaxaNames: this.cleanTaxaNames,
+            showNodeDots: this.showNodeDots,
+            rootStemLength: this.rootStemLength,
             tipMarkers: JSON.parse(JSON.stringify(this.tipMarkers)),
             showScaleBar: this.showScaleBar,
             widthScale: this.widthScale,
@@ -85,6 +101,14 @@
         this.nodeStyles = new Map(snap.nodeStyles);
         this.labelsConfig = JSON.parse(JSON.stringify(snap.labelsConfig));
         this.backgroundColor = snap.backgroundColor;
+        if (snap.defaultBranchColor) this.defaultBranchColor = snap.defaultBranchColor;
+        if (snap.defaultBranchWidth) this.defaultBranchWidth = snap.defaultBranchWidth;
+        if (snap.alignTipLabels !== undefined) this.alignTipLabels = snap.alignTipLabels;
+        if (snap.showGuideLines !== undefined) this.showGuideLines = snap.showGuideLines;
+        if (snap.italicTaxa !== undefined) this.italicTaxa = snap.italicTaxa;
+        if (snap.cleanTaxaNames !== undefined) this.cleanTaxaNames = snap.cleanTaxaNames;
+        if (snap.showNodeDots !== undefined) this.showNodeDots = snap.showNodeDots;
+        if (snap.rootStemLength !== undefined) this.rootStemLength = snap.rootStemLength;
         if (snap.tipMarkers) this.tipMarkers = JSON.parse(JSON.stringify(snap.tipMarkers));
         this.showScaleBar = snap.showScaleBar;
         this.widthScale = snap.widthScale;
@@ -105,21 +129,28 @@
         
         let maxDepth = depth;
         let maxDist = dist;
-        let leavesCount = node.children.length === 0 ? 1 : 0;
+        let leavesCount = (node.children.length === 0 || MyTreesViz.collapsedNodes.has(node)) ? 1 : 0;
+        let height = 0;
         
-        for (const child of node.children) {
-            const bl = child.branchLength !== null ? child.branchLength : 0.1;
-            const res = computeDepthsAndHeights(child, depth + 1, dist + bl);
-            maxDepth = Math.max(maxDepth, res.maxDepth);
-            maxDist = Math.max(maxDist, res.maxDist);
-            leavesCount += res.leavesCount;
+        if (node.children.length > 0 && !MyTreesViz.collapsedNodes.has(node)) {
+            let maxChildHeight = 0;
+            for (const child of node.children) {
+                const bl = child.branchLength !== null ? child.branchLength : 0.1;
+                const res = computeDepthsAndHeights(child, depth + 1, dist + bl);
+                maxDepth = Math.max(maxDepth, res.maxDepth);
+                maxDist = Math.max(maxDist, res.maxDist);
+                leavesCount += res.leavesCount;
+                maxChildHeight = Math.max(maxChildHeight, child.height);
+            }
+            height = maxChildHeight + 1;
         }
         
+        node.height = height;
         node.maxDepthBelow = maxDepth;
         node.maxDistBelow = maxDist;
         node.leavesCount = leavesCount;
         
-        return { maxDepth, maxDist, leavesCount };
+        return { maxDepth, maxDist, leavesCount, maxHeight: height };
     }
 
     // Helper: Find Lowest Common Ancestor (LCA) of two nodes
@@ -413,39 +444,51 @@
 
         // Reset details
         const info = computeDepthsAndHeights(this.tree);
-        const maxDepth = info.maxDepth;
+        const maxDepth = info.maxDepth || 1;
         const maxDist = info.maxDist || 0.1;
-        const totalLeaves = info.leavesCount;
+        const maxHeight = info.maxHeight || 1;
+        const totalLeaves = info.leavesCount || 1;
 
         const isCircular = this.layout.startsWith('circular');
-        const isCladogram = this.layout.endsWith('cladogram');
+        const isCladogram = this.layout.endsWith('cladogram') || this.layout === 'slanted-cladogram';
+        const isSlanted = (this.layout === 'slanted-cladogram');
 
         if (!isCircular) {
-            // ─── Rectangular Layouts ───
-            const paddingLeft = 30;
-            const paddingRight = 150 * this.labelSizeScale; // Spacing for leaf labels
-            const paddingTop = 40;
+            // ─── Rectangular & Slanted Layouts ───
+            const stem = (this.rootStemLength !== undefined) ? this.rootStemLength : 35;
+            const paddingLeft = 25;
+            const paddingRight = 165 * this.labelSizeScale; // Spacing for leaf labels
+            const paddingTop = 36;
             const paddingBottom = 40;
 
             const drawWidth = (width - paddingLeft - paddingRight) * this.widthScale;
             const drawHeight = (height - paddingTop - paddingBottom) * this.heightScale;
+            const usableWidth = Math.max(60, drawWidth - stem);
 
             // Pixels per unit of evolutionary distance (used by the scale bar).
-            // Only a phylogram maps X to distance; a cladogram maps X to depth.
-            this._isPhylogram = !isCladogram;
-            this._pxPerDist = (maxDist > 0) ? (drawWidth / maxDist) : 0;
+            this._isPhylogram = (!isCladogram && !isSlanted);
+            this._pxPerDist = (maxDist > 0) ? (usableWidth / maxDist) : 0;
+            this._alignedTipX = paddingLeft + stem + usableWidth;
 
             let leafIndex = 0;
+            const self = this;
 
-            function layoutPass(node, currX) {
-                // X position: depth-based (Cladogram) or branch-length-based (Phylogram)
+            function layoutPass(node) {
+                // X position:
                 if (isCladogram) {
-                    node.x = paddingLeft + (node.depth / maxDepth) * drawWidth;
+                    // FigTree Cladogram height-based ranking: all terminal leaves reach usableWidth
+                    const frac = (maxHeight > 0) ? (1.0 - node.height / maxHeight) : 0;
+                    node.x = paddingLeft + stem + frac * usableWidth;
+                } else if (isSlanted) {
+                    // FigTree Slanted Cladogram: diagonal branches spaced by topological depth
+                    const frac = (maxDepth > 0) ? (node.depth / maxDepth) : 0;
+                    node.x = paddingLeft + stem + frac * (usableWidth * 0.82);
                 } else {
-                    node.x = paddingLeft + (node.distanceFromRoot / maxDist) * drawWidth;
+                    // Phylogram: evolutionary distance
+                    node.x = paddingLeft + stem + ((maxDist > 0) ? (node.distanceFromRoot / maxDist) : 0) * usableWidth;
                 }
 
-                if (node.children.length === 0 || MyTreesViz.collapsedNodes.has(node)) {
+                if (node.children.length === 0 || self.collapsedNodes.has(node)) {
                     // Leaf node (or collapsed internal node treated as leaf)
                     node.y = paddingTop + (leafIndex / Math.max(1, totalLeaves - 1)) * drawHeight;
                     leafIndex++;
@@ -453,14 +496,14 @@
                     // Internal node
                     let sumY = 0;
                     for (const child of node.children) {
-                        layoutPass(child, node.x);
+                        layoutPass(child);
                         sumY += child.y;
                     }
                     node.y = sumY / node.children.length;
                 }
             }
 
-            layoutPass(this.tree, paddingLeft);
+            layoutPass(this.tree);
 
         } else {
             // ─── Circular/Radial Layouts ───
@@ -469,18 +512,20 @@
             const maxRadius = (Math.min(width, height) / 2 - 100 * this.labelSizeScale) * Math.min(this.widthScale, this.heightScale);
 
             let leafIndex = 0;
+            const self = this;
 
             function circularLayoutPass(node) {
                 // Radius (R)
                 if (isCladogram) {
-                    node.radius = (node.depth / maxDepth) * maxRadius;
+                    const frac = (maxHeight > 0) ? (1.0 - node.height / maxHeight) : 0;
+                    node.radius = frac * maxRadius;
                 } else {
                     node.radius = (node.distanceFromRoot / maxDist) * maxRadius;
                 }
 
-                if (node.children.length === 0 || MyTreesViz.collapsedNodes.has(node)) {
+                if (node.children.length === 0 || self.collapsedNodes.has(node)) {
                     // Leaf angle (distributed around the circle)
-                    node.angle = (leafIndex / totalLeaves) * 2 * Math.PI - Math.PI / 2; // offset so first node is at top
+                    node.angle = (leafIndex / totalLeaves) * 2 * Math.PI - Math.PI / 2;
                     leafIndex++;
                 } else {
                     // Internal node angle
@@ -562,32 +607,73 @@
         // Recursive SVG elements rendering
         function draw(node) {
             const style = self.nodeStyles.get(node.id) || {
-                stroke: '#0f4c64',
-                strokeWidth: 2,
+                stroke: self.defaultBranchColor || '#111111',
+                strokeWidth: self.defaultBranchWidth || 1.8,
                 strokeDasharray: 'none'
             };
 
             // Selected node highlight coloring
             const isSelected = (self.selectedNode === node);
-            const activeColor = isSelected ? '#f06c53' : style.stroke;
-            const activeWidth = isSelected ? style.strokeWidth + 2.5 : style.strokeWidth;
-            const activeDash = style.strokeDasharray;
+            const activeColor = isSelected ? '#f06c53' : (style.stroke || self.defaultBranchColor || '#111111');
+            const activeWidth = isSelected ? (style.strokeWidth || 1.8) + 2.0 : (style.strokeWidth || 1.8);
+            const activeDash = style.strokeDasharray || 'none';
+
+            // Draw root stem (horizontal trunk branch anchoring the tree)
+            if (node === self.tree && !self.layout.startsWith('circular') && self.rootStemLength > 0) {
+                const stemLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                stemLine.setAttribute('x1', node.x - self.rootStemLength);
+                stemLine.setAttribute('y1', node.y);
+                stemLine.setAttribute('x2', node.x);
+                stemLine.setAttribute('y2', node.y);
+                stemLine.setAttribute('stroke', activeColor);
+                stemLine.setAttribute('stroke-width', activeWidth);
+                stemLine.setAttribute('stroke-linecap', 'square');
+                gBranches.appendChild(stemLine);
+            }
 
             // Draw branch to children
             if (node.children.length > 0 && !self.collapsedNodes.has(node)) {
                 for (const child of node.children) {
                     const childStyle = self.nodeStyles.get(child.id) || {
-                        stroke: '#0f4c64',
-                        strokeWidth: 2,
+                        stroke: self.defaultBranchColor || '#111111',
+                        strokeWidth: self.defaultBranchWidth || 1.8,
                         strokeDasharray: 'none'
                     };
                     const isChildSelected = (self.selectedNode === child);
-                    const branchColor = isChildSelected ? '#f06c53' : childStyle.stroke;
-                    const branchWidth = isChildSelected ? childStyle.strokeWidth + 2.5 : childStyle.strokeWidth;
-                    const branchDash = childStyle.strokeDasharray;
+                    const branchColor = isChildSelected ? '#f06c53' : (childStyle.stroke || self.defaultBranchColor || '#111111');
+                    const branchWidth = isChildSelected ? (childStyle.strokeWidth || 1.8) + 2.0 : (childStyle.strokeWidth || 1.8);
+                    const branchDash = childStyle.strokeDasharray || 'none';
 
-                    if (!self.layout.startsWith('circular')) {
-                        // ─── Rectangular Branch Paths ───
+                    if (self.layout === 'slanted-cladogram') {
+                        // ─── Slanted / Triangular Cladogram Diagonal Branches ───
+                        const dLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        dLine.setAttribute('x1', node.x);
+                        dLine.setAttribute('y1', node.y);
+                        dLine.setAttribute('x2', child.x);
+                        dLine.setAttribute('y2', child.y);
+                        dLine.setAttribute('stroke', branchColor);
+                        dLine.setAttribute('stroke-width', branchWidth);
+                        dLine.setAttribute('stroke-linecap', 'round');
+                        if (branchDash !== 'none') dLine.setAttribute('stroke-dasharray', branchDash);
+                        gBranches.appendChild(dLine);
+
+                        // Invisible clickable overlay spanning diagonal branch
+                        const dOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        dOverlay.setAttribute('x1', node.x);
+                        dOverlay.setAttribute('y1', node.y);
+                        dOverlay.setAttribute('x2', child.x);
+                        dOverlay.setAttribute('y2', child.y);
+                        dOverlay.setAttribute('stroke', 'transparent');
+                        dOverlay.setAttribute('stroke-width', '12');
+                        dOverlay.setAttribute('cursor', 'pointer');
+                        dOverlay.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            self.selectNode(child);
+                        });
+                        gOverlays.appendChild(dOverlay);
+
+                    } else if (!self.layout.startsWith('circular')) {
+                        // ─── Rectangular Branch Paths (Crisp Miter Joins) ───
                         // 1. Vertical split connector at parent X
                         const vLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
                         vLine.setAttribute('x1', node.x);
@@ -596,6 +682,7 @@
                         vLine.setAttribute('y2', child.y);
                         vLine.setAttribute('stroke', activeColor);
                         vLine.setAttribute('stroke-width', activeWidth);
+                        vLine.setAttribute('stroke-linecap', 'square');
                         if (activeDash !== 'none') vLine.setAttribute('stroke-dasharray', activeDash);
                         gBranches.appendChild(vLine);
 
@@ -607,6 +694,7 @@
                         hLine.setAttribute('y2', child.y);
                         hLine.setAttribute('stroke', branchColor);
                         hLine.setAttribute('stroke-width', branchWidth);
+                        hLine.setAttribute('stroke-linecap', 'square');
                         if (branchDash !== 'none') hLine.setAttribute('stroke-dasharray', branchDash);
                         gBranches.appendChild(hLine);
 
@@ -625,7 +713,7 @@
                         });
                         gOverlays.appendChild(hOverlay);
 
-                        // Vertical connector overlay (maps clicks to the parent split)
+                        // Vertical connector overlay (maps clicks to parent split)
                         const vOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'line');
                         vOverlay.setAttribute('x1', node.x);
                         vOverlay.setAttribute('y1', node.y);
@@ -677,7 +765,7 @@
                     draw(child);
                 }
 
-                // If circular layout, we also draw the circular arc uniting all child angles at the parent's radius
+                // If circular layout, draw the circular arc uniting all child angles
                 if (self.layout.startsWith('circular')) {
                     const centerX = width / 2;
                     const centerY = height / 2;
@@ -713,33 +801,30 @@
 
             // Draw Collapsed Clade Triangle
             if (self.collapsedNodes.has(node)) {
-                // A solid triangle representing a collapsed clade
                 const leaves = getLeaves(node);
                 const info = computeDepthsAndHeights(node);
                 const maxDepth = info.maxDepth;
                 const maxDist = info.maxDist || 0.1;
 
-                // Find depth boundaries in Cartesian or Polar
                 let apexX = node.x;
                 let apexY = node.y;
                 let baseX, baseY1, baseY2;
 
-                const style = self.nodeStyles.get(node.id) || { stroke: '#f06c53', strokeWidth: 2 };
+                const style = self.nodeStyles.get(node.id) || { stroke: '#111111', strokeWidth: 1.8 };
                 const triangleColor = isSelected ? '#f06c53' : style.stroke;
-                const fillColor = isSelected ? 'rgba(78, 177, 177, 0.2)' : 'rgba(23, 74, 97, 0.08)';
+                const fillColor = isSelected ? 'rgba(240, 108, 83, 0.2)' : 'rgba(0, 0, 0, 0.08)';
 
                 if (!self.layout.startsWith('circular')) {
-                    // Rectangular collapsed clade triangle
-                    const drawWidth = (width - 30 - (150 * self.labelSizeScale)) * self.widthScale;
-                    const paddingLeft = 30;
+                    const drawWidth = (width - 25 - (165 * self.labelSizeScale)) * self.widthScale;
+                    const paddingLeft = 25;
+                    const stem = (self.rootStemLength !== undefined) ? self.rootStemLength : 35;
                     
-                    if (self.layout.endsWith('cladogram')) {
-                        baseX = paddingLeft + (maxDepth / computeDepthsAndHeights(self.tree).maxDepth) * drawWidth;
+                    if (self.layout.endsWith('cladogram') || self.layout === 'slanted-cladogram') {
+                        baseX = self._alignedTipX || (paddingLeft + stem + drawWidth);
                     } else {
-                        baseX = paddingLeft + (node.maxDistBelow / computeDepthsAndHeights(self.tree).maxDist) * drawWidth;
+                        baseX = paddingLeft + stem + (node.maxDistBelow / computeDepthsAndHeights(self.tree).maxDist) * (drawWidth - stem);
                     }
 
-                    // Height is proportion of drawing height spanned by collapsed items
                     const padding = 15;
                     baseY1 = node.y - padding - (leaves.length * 2.5);
                     baseY2 = node.y + padding + (leaves.length * 2.5);
@@ -748,7 +833,7 @@
                     polygon.setAttribute('points', `${apexX},${apexY} ${baseX},${baseY1} ${baseX},${baseY2}`);
                     polygon.setAttribute('fill', fillColor);
                     polygon.setAttribute('stroke', triangleColor);
-                    polygon.setAttribute('stroke-width', isSelected ? '3' : '1.5');
+                    polygon.setAttribute('stroke-width', isSelected ? '2.5' : '1.5');
                     polygon.setAttribute('cursor', 'pointer');
                     polygon.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -760,15 +845,15 @@
                     const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     label.setAttribute('x', baseX + 10);
                     label.setAttribute('y', node.y + 4);
-                    label.setAttribute('fill', '#0f4c64');
+                    label.setAttribute('fill', '#111111');
                     label.setAttribute('font-size', '10px');
-                    label.setAttribute('font-family', 'Inter');
+                    label.setAttribute('font-family', self.labelsConfig.taxaFont);
                     label.setAttribute('font-weight', '600');
                     label.textContent = `[${leaves.length} Táxons Colapsados]`;
                     gLabels.appendChild(label);
 
                 } else {
-                    // Circular collapsed clade triangle (drawn as pie slice or sector)
+                    // Circular collapsed clade
                     const centerX = width / 2;
                     const centerY = height / 2;
                     const maxRadius = (Math.min(width, height) / 2 - 100 * self.labelSizeScale) * Math.min(self.widthScale, self.heightScale);
@@ -796,7 +881,7 @@
                     sectorPath.setAttribute('d', d);
                     sectorPath.setAttribute('fill', fillColor);
                     sectorPath.setAttribute('stroke', triangleColor);
-                    sectorPath.setAttribute('stroke-width', isSelected ? '3' : '1.5');
+                    sectorPath.setAttribute('stroke-width', isSelected ? '2.5' : '1.5');
                     sectorPath.setAttribute('cursor', 'pointer');
                     sectorPath.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -804,36 +889,37 @@
                     });
                     gCollapsedTriangles.appendChild(sectorPath);
 
-                    // Label for circular collapsed
                     const labelX = centerX + (baseRadius + 15) * Math.cos(node.angle);
                     const labelY = centerY + (baseRadius + 15) * Math.sin(node.angle);
                     const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     label.setAttribute('x', labelX);
                     label.setAttribute('y', labelY + 3);
-                    label.setAttribute('fill', '#0f4c64');
+                    label.setAttribute('fill', '#111111');
                     label.setAttribute('font-size', '9px');
-                    label.setAttribute('font-family', 'Inter');
+                    label.setAttribute('font-family', self.labelsConfig.taxaFont);
                     label.setAttribute('text-anchor', Math.cos(node.angle) > 0 ? 'start' : 'end');
                     label.textContent = `[${leaves.length} Táxons Colapsados]`;
                     gLabels.appendChild(label);
                 }
             }
 
-            // Draw Node Dot (clickable anchor point at splits)
+            // Draw Node Dot (optional circle at internal splits)
             if (node.children.length > 0 && !self.collapsedNodes.has(node)) {
-                const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                dot.setAttribute('cx', node.x);
-                dot.setAttribute('cy', node.y);
-                dot.setAttribute('r', isSelected ? '5' : '3.5');
-                dot.setAttribute('fill', isSelected ? '#f06c53' : '#ffffff');
-                dot.setAttribute('stroke', isSelected ? '#f06c53' : '#0f4c64');
-                dot.setAttribute('stroke-width', '1.5');
-                dot.setAttribute('cursor', 'pointer');
-                dot.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    self.selectNode(node);
-                });
-                gNodes.appendChild(dot);
+                if (self.showNodeDots || isSelected) {
+                    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    dot.setAttribute('cx', node.x);
+                    dot.setAttribute('cy', node.y);
+                    dot.setAttribute('r', isSelected ? '4.5' : '3');
+                    dot.setAttribute('fill', isSelected ? '#f06c53' : (style.stroke || '#111111'));
+                    dot.setAttribute('stroke', isSelected ? '#f06c53' : '#ffffff');
+                    dot.setAttribute('stroke-width', '1');
+                    dot.setAttribute('cursor', 'pointer');
+                    dot.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        self.selectNode(node);
+                    });
+                    gNodes.appendChild(dot);
+                }
             }
 
             // ─── Render Text Labels (Leaf names, Bootstrap, Branch length) ───
@@ -855,25 +941,48 @@
                     marker.setAttribute('cy', node.y);
                     marker.setAttribute('r', tm.size);
                 }
-                marker.setAttribute('fill', tm.color);
+                marker.setAttribute('fill', tm.color || '#111111');
                 gNodes.appendChild(marker);
             }
 
             // 1. Leaf Labels (Taxa names)
             if (isLeaf && self.labelsConfig.showTaxa && node.name && !self.collapsedNodes.has(node)) {
                 const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                let displayName = node.name;
+                if (self.cleanTaxaNames) {
+                    displayName = displayName.replace(/_/g, ' ');
+                }
                 
                 if (!self.layout.startsWith('circular')) {
-                    text.setAttribute('x', node.x + 10);
-                    text.setAttribute('y', node.y + 4);
-                    text.setAttribute('text-anchor', 'start');
+                    if (self.alignTipLabels) {
+                        const targetX = (self._alignedTipX || (node.x + 10));
+                        // FigTree style: subtle dotted guide line from tip to aligned label
+                        if (self.showGuideLines && node.x < targetX - 4) {
+                            const guide = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                            guide.setAttribute('x1', node.x + 4);
+                            guide.setAttribute('y1', node.y);
+                            guide.setAttribute('x2', targetX + 4);
+                            guide.setAttribute('y2', node.y);
+                            guide.setAttribute('stroke', '#b8c2cc');
+                            guide.setAttribute('stroke-width', '0.9');
+                            guide.setAttribute('stroke-dasharray', '2,3');
+                            gBranches.appendChild(guide);
+                        }
+                        text.setAttribute('x', targetX + 10);
+                        text.setAttribute('y', node.y + 4);
+                        text.setAttribute('text-anchor', 'start');
+                    } else {
+                        text.setAttribute('x', node.x + 10);
+                        text.setAttribute('y', node.y + 4);
+                        text.setAttribute('text-anchor', 'start');
+                    }
                 } else {
                     // Position labels outwards radially
                     const angleDeg = node.angle * (180 / Math.PI);
                     const isRight = Math.cos(node.angle) > 0;
                     
                     let rotateAngle = angleDeg;
-                    if (!isRight) rotateAngle += 180; // keep text upright
+                    if (!isRight) rotateAngle += 180;
 
                     text.setAttribute('x', node.x + (isRight ? 10 : -10));
                     text.setAttribute('y', node.y + 3);
@@ -881,37 +990,48 @@
                     text.setAttribute('transform', `rotate(${rotateAngle}, ${node.x}, ${node.y})`);
                 }
 
-                text.setAttribute('fill', self.labelsConfig.taxaColor);
+                if (self.italicTaxa) {
+                    text.setAttribute('font-style', 'italic');
+                }
+                text.setAttribute('fill', self.labelsConfig.taxaColor || '#111111');
                 text.setAttribute('font-size', `${self.labelsConfig.taxaSize * self.labelSizeScale}px`);
                 text.setAttribute('font-family', self.labelsConfig.taxaFont);
                 text.setAttribute('font-weight', self.labelsConfig.taxaWeight);
-                text.textContent = node.name;
+                text.textContent = displayName;
                 gLabels.appendChild(text);
             }
 
-            // 2. Node Labels (Bootstrap / Support values)
-            // Support lives in node.metadata.support (set by the backend's
-            // bootstrap_support); fall back to an internal node name only if no
-            // numeric support is present.
+            // 2. Node Labels (Bootstrap / Support values) - FigTree style: above the branch
             const supportVal = (node.metadata && node.metadata.support !== undefined && node.metadata.support !== null)
                 ? node.metadata.support
                 : (node.metadata && node.metadata.bootstrap !== undefined && node.metadata.bootstrap !== null
                     ? node.metadata.bootstrap
-                    : (node.name || null));
-            if (self.labelsConfig.showBootstrap && !isLeaf && supportVal !== null) {
+                    : (node.metadata && node.metadata.parsimony_score !== undefined && !isLeaf
+                        ? node.metadata.parsimony_score
+                        : (node.name && !isLeaf ? node.name : null)));
+
+            if (self.labelsConfig.showBootstrap && !isLeaf && supportVal !== null && node.parent) {
                 const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
 
-                if (!self.layout.startsWith('circular')) {
-                    text.setAttribute('x', node.x - 8);
-                    text.setAttribute('y', node.y - 6);
-                    text.setAttribute('text-anchor', 'end');
+                if (self.layout === 'slanted-cladogram') {
+                    const midX = (node.parent.x + node.x) / 2;
+                    const midY = (node.parent.y + node.y) / 2 - 5;
+                    text.setAttribute('x', midX);
+                    text.setAttribute('y', midY);
+                    text.setAttribute('text-anchor', 'middle');
+                } else if (!self.layout.startsWith('circular')) {
+                    // Positioned above the horizontal branch leading into this node
+                    const branchMidX = (node.parent.x + node.x) / 2;
+                    text.setAttribute('x', branchMidX);
+                    text.setAttribute('y', node.y - 5);
+                    text.setAttribute('text-anchor', 'middle');
                 } else {
                     text.setAttribute('x', node.x - 5);
                     text.setAttribute('y', node.y - 5);
                     text.setAttribute('text-anchor', 'middle');
                 }
 
-                text.setAttribute('fill', self.labelsConfig.bootstrapColor);
+                text.setAttribute('fill', self.labelsConfig.bootstrapColor || '#111111');
                 text.setAttribute('font-size', `${self.labelsConfig.bootstrapSize * self.labelSizeScale}px`);
                 text.setAttribute('font-family', self.labelsConfig.bootstrapFont);
                 text.setAttribute('font-weight', self.labelsConfig.bootstrapWeight);
@@ -927,7 +1047,7 @@
 
                 if (!self.layout.startsWith('circular')) {
                     text.setAttribute('x', midX);
-                    text.setAttribute('y', node.y - 5);
+                    text.setAttribute('y', node.y + 13);
                     text.setAttribute('text-anchor', 'middle');
                 } else {
                     const parentRad = node.parent.radius;
@@ -937,7 +1057,7 @@
                     const my = height/2 + midRad * Math.sin(node.angle);
                     
                     text.setAttribute('x', mx);
-                    text.setAttribute('y', my - 4);
+                    text.setAttribute('y', my + 10);
                     text.setAttribute('text-anchor', 'middle');
                 }
 
@@ -978,7 +1098,7 @@
         return `M ${startX} ${startY} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${endX} ${endY}`;
     }
 
-    // ─── Scale bar helpers ────────────────────────────────────────────────────
+    // ─── Scale bar helpers (FigTree style) ───────────────────────────────────
     function niceNumber(x) {
         if (!(x > 0)) return 0;
         const exp = Math.floor(Math.log10(x));
@@ -987,31 +1107,36 @@
         if (f < 1.5) nf = 1; else if (f < 3) nf = 2; else if (f < 7) nf = 5; else nf = 10;
         return nf * Math.pow(10, exp);
     }
+
     function drawScaleBar(svg, pxPerDist, svgHeight) {
         const ns = 'http://www.w3.org/2000/svg';
-        const dist = niceNumber(120 / pxPerDist);
+        const dist = niceNumber(100 / pxPerDist);
         if (!(dist > 0) || !isFinite(dist)) return;
         const lenPx = dist * pxPerDist;
-        const x0 = 44, y0 = svgHeight - 28;
+        const x0 = 44, y0 = svgHeight - 25;
         const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'figtree-scale-bar');
+
         const line = document.createElementNS(ns, 'line');
         line.setAttribute('x1', x0); line.setAttribute('y1', y0);
         line.setAttribute('x2', x0 + lenPx); line.setAttribute('y2', y0);
-        line.setAttribute('stroke', '#0f4c64'); line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke', '#111111'); line.setAttribute('stroke-width', '1.6');
         g.appendChild(line);
+
         [x0, x0 + lenPx].forEach(tx => {
             const t = document.createElementNS(ns, 'line');
-            t.setAttribute('x1', tx); t.setAttribute('y1', y0 - 4);
-            t.setAttribute('x2', tx); t.setAttribute('y2', y0 + 4);
-            t.setAttribute('stroke', '#0f4c64'); t.setAttribute('stroke-width', '2');
+            t.setAttribute('x1', tx); t.setAttribute('y1', y0 - 3.5);
+            t.setAttribute('x2', tx); t.setAttribute('y2', y0 + 3.5);
+            t.setAttribute('stroke', '#111111'); t.setAttribute('stroke-width', '1.6');
             g.appendChild(t);
         });
+
         const label = document.createElementNS(ns, 'text');
-        label.setAttribute('x', x0 + lenPx / 2); label.setAttribute('y', y0 + 18);
+        label.setAttribute('x', x0 + lenPx / 2); label.setAttribute('y', y0 + 16);
         label.setAttribute('text-anchor', 'middle');
-        label.setAttribute('fill', '#0f4c64'); label.setAttribute('font-size', '11px');
-        label.setAttribute('font-family', 'IBM Plex Mono, monospace');
-        label.textContent = dist + ' subst./sítio';
+        label.setAttribute('fill', '#111111'); label.setAttribute('font-size', '11px');
+        label.setAttribute('font-family', 'Times New Roman, Georgia, serif');
+        label.textContent = String(dist);
         g.appendChild(label);
         svg.appendChild(g);
     }
@@ -1053,6 +1178,30 @@
             n.children.forEach(apply);
         })(node);
 
+        const svg = document.getElementById('tree-svg');
+        if (svg) this.render(svg);
+    };
+
+    // Apply FigTree publication preset
+    MyTreesViz.applyFigTreePreset = function() {
+        this.layout = 'rectangular-cladogram';
+        this.alignTipLabels = true;
+        this.showGuideLines = true;
+        this.italicTaxa = true;
+        this.cleanTaxaNames = true;
+        this.showNodeDots = false;
+        this.defaultBranchColor = '#111111';
+        this.defaultBranchWidth = 1.8;
+        this.rootStemLength = 35;
+        this.labelsConfig.taxaFont = "'Times New Roman', Times, serif";
+        this.labelsConfig.taxaSize = 13;
+        this.labelsConfig.taxaColor = '#111111';
+        this.labelsConfig.taxaWeight = 'normal';
+        this.labelsConfig.bootstrapFont = "'Times New Roman', Times, serif";
+        this.labelsConfig.bootstrapSize = 11;
+        this.labelsConfig.bootstrapColor = '#111111';
+        this.labelsConfig.bootstrapWeight = 'normal';
+        this.nodeStyles.clear();
         const svg = document.getElementById('tree-svg');
         if (svg) this.render(svg);
     };

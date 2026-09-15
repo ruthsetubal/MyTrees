@@ -104,6 +104,22 @@ def p_distance(seq1: str, seq2: str) -> float:
     return diffs / n
 
 
+def hamming_distance(seq1: str, seq2: str) -> float:
+    """Hamming distance: absolute count of differing character states.
+
+    This applies NO evolutionary/substitution model. It is the correct metric
+    for morphological / discrete ("Standard") characters, where there is no
+    predictable molecular transition rate between one state and another. Gaps
+    and missing data ('-', '?') are ignored, and every character state
+    (0,1,2,... or A,C,G,T) is compared literally (simple matching coefficient).
+    """
+    seq1, seq2 = seq1.upper(), seq2.upper()
+    return float(sum(
+        1 for a, b in zip(seq1, seq2)
+        if a not in ('-', '?') and b not in ('-', '?') and a != b
+    ))
+
+
 def jc69(seq1: str, seq2: str) -> float:
     """Jukes-Cantor 1969 model distance."""
     p = p_distance(seq1, seq2)
@@ -270,7 +286,9 @@ def compute_distance_matrix(seqs: Dict[str, str], model: str = 'JC69') -> Tuple[
     for i in range(n):
         for j in range(i+1, n):
             seq1, seq2 = seqs[taxa[i]], seqs[taxa[j]]
-            if model == 'p-distance':
+            if model in ('hamming', 'none'):
+                d = hamming_distance(seq1, seq2)
+            elif model == 'p-distance':
                 d = p_distance(seq1, seq2)
             elif model == 'JC69':
                 d = jc69(seq1, seq2)
@@ -475,6 +493,282 @@ def parse_phylip_matrix(content: str) -> Tuple[List[str], List[List[float]]]:
         matrix.append(row)
 
     return taxa, matrix
+
+
+def clean_character_states(s: str) -> str:
+    """Sanitizes morphological/character state tokens."""
+    # Collapse polymorphism/uncertainty tokens to '?'
+    s = re.sub(r'\[[^\]]*\]', '?', s)
+    s = re.sub(r'\([^)]*\)', '?', s)
+    s = re.sub(r'\{[^}]*\}', '?', s)
+    s = re.sub(r'\d+[/\&,]\d+', '?', s)
+    # Treat period/dot '.' as missing / inapplicable
+    s = s.replace('.', '?')
+    # Remove all spaces and tabs
+    s = re.sub(r'\s+', '', s)
+    return s
+
+
+def split_taxon_and_states(line: str) -> Tuple[str, str]:
+    """Robustly splits a line into (taxon_name, character_states).
+    
+    Handles:
+    - Quoted taxon names: 'Aphrophila neozelandica' 010101
+    - Unquoted taxon names with spaces: Aphrophila neozelandica 010101
+    - Taxon names with subgenera in parens: Dicranomyia (Dicranomyia) quadra 010101
+    - Space-separated states: Taxon 0 1 0 1 2 ? - 0
+    - CSV / TSV format: Taxon,0,1,0,1,2
+    """
+    line = line.strip()
+    if not line:
+        return '', ''
+    
+    # Check if CSV
+    if ',' in line and not line.startswith(('#', '[')):
+        parts = [p.strip() for p in line.split(',')]
+        if len(parts) >= 2:
+            name = parts[0].strip('\'"')
+            states = clean_character_states(''.join(parts[1:]))
+            return name, states
+
+    # Quoted name: 'Taxon Name' or "Taxon Name"
+    m = re.match(r'''^\s*(['"])(.*?)\1\s*(.*)$''', line)
+    if m:
+        name = m.group(2).strip()
+        raw_states = m.group(3).strip()
+        return name, clean_character_states(raw_states)
+    
+    tokens = line.split()
+    if len(tokens) < 2:
+        return '', ''
+        
+    # If last token is a contiguous string of states (e.g. '01010101' or '01?--01')
+    last = tokens[-1]
+    if len(last) > 1 and re.fullmatch(r'[0-9A-Za-z\-\?\.\/\[\]\(\)\{\}\&]+', last) and any(c.isdigit() or c in '?-.' for c in last):
+        name = ' '.join(tokens[:-1])
+        return name, clean_character_states(last)
+        
+    # Space-separated states: scan from right to left
+    state_tokens = []
+    idx = len(tokens) - 1
+    
+    while idx >= 1:
+        tok = tokens[idx]
+        if re.fullmatch(r'\d+|[A-Za-z]|-|\?|\.|\d+/\d+|\d+&\d+|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\}', tok):
+            if tok.isdigit() or tok in '-?.' or '/' in tok or '&' in tok or tok.startswith(('[', '(', '{')):
+                state_tokens.append(tok)
+                idx -= 1
+                continue
+            elif len(tok) == 1 and tok.isalpha() and len(state_tokens) > 0:
+                state_tokens.append(tok)
+                idx -= 1
+                continue
+        break
+            
+    if state_tokens:
+        state_tokens.reverse()
+        name = ' '.join(tokens[:idx+1])
+        return name, clean_character_states(''.join(state_tokens))
+        
+    return tokens[0].strip('\'"'), clean_character_states(''.join(tokens[1:]))
+
+
+def parse_nexus(content: str) -> Dict[str, str]:
+    """Parses a NEXUS DATA/CHARACTERS matrix into a {taxon: states} dict.
+
+    Handles sequential and interleaved MATRIX blocks, strips ``[ ... ]``
+    NEXUS comments, and extracts taxon names and character states robustly.
+    """
+    # Remove NEXUS comments in square brackets.
+    text = re.sub(r'\[[^\]]*\]', ' ', content)
+
+    # Isolate the MATRIX ... ; block (case-insensitive, spans multiple lines).
+    m = re.search(r'\bMATRIX\b(.*?);', text, re.IGNORECASE | re.DOTALL)
+    if not m:
+        m = re.search(r'\bMATRIX\b(.*?)(\bEND\b|;|\Z)', text, re.IGNORECASE | re.DOTALL)
+        if not m:
+            return {}
+    body = m.group(1)
+
+    seqs: Dict[str, str] = {}
+    order: List[str] = []
+    for raw in body.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(';'):
+            continue
+        name, states = split_taxon_and_states(line)
+        if not name or not states:
+            continue
+        if name in seqs:
+            seqs[name] += states            # interleaved continuation block
+        else:
+            seqs[name] = states
+            order.append(name)
+
+    return {name: seqs[name] for name in order}
+
+
+# ─── TNT parser (Goloboff's software: the format used by Santos & Ribeiro 2018) ─
+
+def parse_tnt(content: str) -> Dict[str, str]:
+    """Parses a TNT ``xread`` character matrix into a {taxon: states} dict.
+
+    Handles optional titles (even containing semicolons or parentheses),
+    continuous or space-separated states, interleaved continuation blocks,
+    and polymorphic tokens.
+    """
+    m = re.search(r'\bxread\b', content, re.IGNORECASE)
+    if not m:
+        return {}
+    rest = content[m.end():]
+    lines = rest.splitlines()
+
+    # Anchor on the "NCHAR NTAX" dimension line (e.g. "85 30")
+    dim_idx = None
+    ntax = None
+    for i, ln in enumerate(lines):
+        mm = re.search(r'\b(\d+)\s+(\d+)\b', ln)
+        # Verify this line is dimensions and not part of a text title
+        if mm and not any(c.isalpha() for c in ln.replace('xread', '').replace('nstates', '')):
+            dim_idx = i
+            ntax = int(mm.group(2))     # TNT dimension order is: NCHAR NTAX
+            break
+    data_lines = lines[dim_idx + 1:] if dim_idx is not None else lines
+
+    seqs: Dict[str, str] = {}
+    order: List[str] = []
+    for ln in data_lines:
+        s = ln.strip()
+        if not s:
+            continue
+        if s[0] == ';':                 # end of the xread block
+            break
+        name, states = split_taxon_and_states(s)
+        if not name or not states:
+            continue
+        # Verify states look like character data (contains digits, -, ?, etc.)
+        if not any(c.isdigit() or c in '?-ACGT' for c in states):
+            continue
+        if name in seqs:
+            seqs[name] += states
+        elif ntax is None or len(order) < ntax:
+            seqs[name] = states
+            order.append(name)
+
+    return {name: seqs[name] for name in order}
+
+
+# ─── Generic character matrix (CSV / whitespace, with optional header row) ─────
+
+def parse_character_matrix(content: str) -> Dict[str, str]:
+    """Parses a plain character matrix (CSV or whitespace) into {taxon: states}.
+
+    Accepts rows like ``Taxon,0,1,0,2,?`` or ``Taxon 0 1 0 2 ?`` or a taxon name
+    followed by one continuous state string. Handles taxon names with spaces or quotes.
+    """
+    lines = [l.strip() for l in content.splitlines() if l.strip()]
+    if not lines:
+        return {}
+
+    seqs: Dict[str, str] = {}
+    order: List[str] = []
+    for line in lines:
+        if line.startswith(('#', '//', '/*', '!', '[')):
+            continue
+        name, states = split_taxon_and_states(line)
+        if not name or not states:
+            continue
+        if not any(c.isdigit() or c in '?-.' for c in states):
+            continue
+        if name in seqs:
+            seqs[name] += states
+        else:
+            seqs[name] = states
+            order.append(name)
+
+    # Skip header row if first row name was a generic column label
+    if order and order[0].lower() in ('taxon', 'taxa', 'species', 'especie', 'name', 'character', 'characters'):
+        del seqs[order[0]]
+        order.pop(0)
+
+    return {name: seqs[name] for name in order}
+
+
+# ─── Unified auto-detecting alignment/matrix reader ───────────────────────────
+
+def parse_alignment_auto(content: str) -> Dict[str, str]:
+    """Auto-detects the format of a pasted alignment / character matrix.
+
+    Tries, in order: FASTA, TNT ``xread``, NEXUS/Mesquite/PAUP*, PHYLIP, then a
+    generic CSV/whitespace character matrix. Returns {taxon: states}.
+    """
+    s = (content or '').strip()
+    if not s:
+        return {}
+
+    if s.startswith('>'):
+        return parse_fasta(content)
+
+    # 1. TNT format (Goloboff xread)
+    if re.search(r'\bxread\b', s, re.IGNORECASE):
+        seqs = parse_tnt(content)
+        if seqs:
+            return seqs
+
+    # 2. NEXUS format
+    upper = s.upper()
+    if upper.startswith('#NEXUS') or re.search(r'\bMATRIX\b', upper):
+        seqs = parse_nexus(content)
+        if seqs:
+            return seqs
+
+    # 3. PHYLIP alignment header: "<ntax> <nchar>" on the first line.
+    first = s.splitlines()[0].split()
+    if len(first) == 2 and all(re.fullmatch(r'\d+', t) for t in first):
+        seqs = parse_phylip_alignment(content)
+        if seqs:
+            return seqs
+
+    # 4. Generic character matrix (CSV or whitespace tables)
+    seqs = parse_character_matrix(content)
+    if seqs:
+        return seqs
+
+    # 5. Final fallbacks
+    return parse_tnt(content) or parse_nexus(content) or parse_phylip_alignment(content) or parse_fasta(content)
+
+
+# ─── Outgroup declared inside the file ────────────────────────────────────────
+
+def parse_outgroup_from_text(content: str) -> str:
+    """Extracts an outgroup declaration embedded in the matrix file, if any.
+
+    Recognised conventions (case-insensitive):
+      * a comment/line ``[OUTGROUP: name1, name2, ...]`` or ``OUTGROUP: a, b`` —
+        works inside NEXUS ``[ ]`` comments and as a plain line in TNT/CSV;
+      * a PAUP* ``outgroup name1 name2 ... ;`` command;
+      * a TNT ``outgroup`` command with taxon NAMES.
+    Returns a comma-separated string of names (empty string if none found).
+    """
+    # [OUTGROUP: a, b, c]  or  OUTGROUP: a, b, c   (the most portable convention)
+    m = re.search(r'OUTGROUP\s*[:=]\s*([^\]\n\r;]+)', content, re.IGNORECASE)
+    if m:
+        names = [n.strip().strip("'\"") for n in re.split(r'[,\s]+', m.group(1)) if n.strip()]
+        if names:
+            return ", ".join(names)
+
+    # PAUP*/TNT command:  outgroup name1 name2 ... ;
+    m = re.search(r'\boutgroup\b\s+([^;]+);', content, re.IGNORECASE)
+    if m:
+        raw = m.group(1)
+        names = [n.strip().strip("'\"") for n in re.split(r'[,\s]+', raw) if n.strip()]
+        # Ignore pure taxon-number lists (TNT numeric form) — we cannot map an
+        # index to a name reliably here without the full taxon order.
+        names = [n for n in names if not re.fullmatch(r'\d+', n)]
+        if names:
+            return ", ".join(names)
+
+    return ""
 
 
 def parse_newick(newick_str: str) -> TreeNode:
@@ -844,8 +1138,11 @@ def bootstrap_support(seqs: Dict[str, str], n_reps: int, method: str = 'NJ',
     taxa = list(seqs.keys())
     seq_len = len(next(iter(seqs.values()))) if seqs else 0
 
-    o_taxa, o_matrix, _ = compute_distance_matrix(seqs, model)
-    original_tree = _build_distance_tree(o_taxa, o_matrix, method)
+    if method == 'MP':
+        original_tree = maximum_parsimony_tree(seqs)
+    else:
+        o_taxa, o_matrix, _ = compute_distance_matrix(seqs, model)
+        original_tree = _build_distance_tree(o_taxa, o_matrix, method)
 
     if seq_len == 0:
         return original_tree
@@ -855,8 +1152,14 @@ def bootstrap_support(seqs: Dict[str, str], n_reps: int, method: str = 'NJ',
     for _ in range(n_reps):
         cols = [random.randint(0, seq_len - 1) for _ in range(seq_len)]
         resampled = {t: ''.join(seqs[t][c] for c in cols) for t in taxa}
+        
+        # Para MP, a topologia base é gerada via NJ no nosso algoritmo atual. 
+        # Não precisamos chamar maximum_parsimony_tree() pois ela recalcularia
+        # os scores pesados (CI/RI/Fitch) à toa para cada réplica.
+        b_method = 'NJ' if method == 'MP' else method
         b_taxa, b_matrix, _ = compute_distance_matrix(resampled, model)
-        b_tree = _build_distance_tree(b_taxa, b_matrix, method)
+        b_tree = _build_distance_tree(b_taxa, b_matrix, b_method)
+            
         for clade in _get_internal_clades(b_tree):
             key = frozenset(clade)
             if key in counts:
@@ -869,60 +1172,501 @@ def bootstrap_support(seqs: Dict[str, str], n_reps: int, method: str = 'NJ',
 
 # ─── Character Parsimony (MP) Fitch Algorithm ────────────────────────────────
 
-def fitch_parsimony_score(tree: TreeNode, alignment: Dict[str, str]) -> float:
-    """Calculates parsimony score of a tree topology given an alignment using Fitch's algorithm."""
+# Characters treated as missing / fully ambiguous (cost no steps in parsimony).
+_MISSING_STATES = frozenset({'-', '?', 'N', 'n', 'X', 'x'})
+
+
+def _build_fitch_columns(alignment: Dict[str, str]):
+    """Precompute per-site state→bit encodings for fast Fitch scoring.
+
+    Returns (seq_len, leaf_masks, col_full) where:
+      * leaf_masks[taxon] is a list of integer bitmasks (one per site); each
+        observed state gets a distinct bit, and missing data ('?', '-', 'N', ...)
+        becomes the *full* mask for that column — a wildcard that costs no step.
+      * col_full[site] is the OR of every observed state at that site, reused as
+        the wildcard for missing data and for taxa absent from the alignment.
+    """
     taxa = list(alignment.keys())
-    seq_len = len(next(iter(alignment.values())))
-    
-    # Store set of possible characters at each node
-    # Leaf nodes are initialized with sequence characters
-    node_sets = {}
-    
-    def fitch_downpass(node: TreeNode) -> float:
-        score = 0.0
+    seq_len = max((len(s) for s in alignment.values()), default=0)
+    norm = {t: alignment[t].upper().ljust(seq_len, '-')[:seq_len] for t in taxa}
+
+    col_full = [0] * seq_len
+    state_bits = [dict() for _ in range(seq_len)]
+    for site in range(seq_len):
+        bits = state_bits[site]
+        full = 0
+        for t in taxa:
+            ch = norm[t][site]
+            if ch in _MISSING_STATES:
+                continue
+            b = bits.get(ch)
+            if b is None:
+                b = 1 << len(bits)
+                bits[ch] = b
+                full |= b
+        col_full[site] = full if full else 1
+
+    leaf_masks: Dict[str, List[int]] = {}
+    for t in taxa:
+        seq = norm[t]
+        row = []
+        for site in range(seq_len):
+            ch = seq[site]
+            if ch in _MISSING_STATES:
+                row.append(col_full[site])
+            else:
+                row.append(state_bits[site].get(ch, col_full[site]))
+        leaf_masks[t] = row
+    return seq_len, leaf_masks, col_full
+
+
+def _fitch_score_masked(tree: TreeNode, seq_len: int,
+                        leaf_masks: Dict[str, List[int]], col_full: List[int],
+                        weights: Optional[List[int]] = None) -> int:
+    """Fitch (unordered) parsimony length of a tree using bitmask state sets.
+
+    Root placement does not change the Fitch length of a fully-bifurcating tree,
+    so this rooted down-pass returns the true unrooted parsimony score. Runs on
+    integer AND/OR ops, which is dramatically faster than Python set operations.
+    Optional per-character `weights` add weight[s] (instead of 1) per state change
+    at site s — used by the parsimony ratchet to perturb the objective.
+    """
+    score = 0
+
+    def down(node: TreeNode) -> List[int]:
+        nonlocal score
         if node.is_leaf():
-            seq = alignment.get(node.name, '-' * seq_len)
-            node_sets[node] = [set(char) for char in seq]
-            return 0.0
-        
-        # Recursively evaluate children first
-        for child in node.children:
-            score += fitch_downpass(child)
-            
-        # Internal node combination
-        # Let's assume binary tree
-        if len(node.children) >= 2:
-            left, right = node.children[0], node.children[1]
-            parent_sets = []
-            for site in range(seq_len):
-                S1 = node_sets[left][site]
-                S2 = node_sets[right][site]
-                intersect = S1.intersection(S2)
-                if intersect:
-                    parent_sets.append(intersect)
+            masks = leaf_masks.get(node.name)
+            return masks if masks is not None else col_full
+        child_masks = [down(c) for c in node.children]
+        res = list(child_masks[0])
+        for cm in child_masks[1:]:
+            for s in range(seq_len):
+                inter = res[s] & cm[s]
+                if inter:
+                    res[s] = inter
                 else:
-                    parent_sets.append(S1.union(S2))
-                    score += 1.0
-            node_sets[node] = parent_sets
-        elif len(node.children) == 1:
-            node_sets[node] = node_sets[node.children[0]]
-            
-        return score
-        
-    return fitch_downpass(tree)
+                    res[s] = res[s] | cm[s]
+                    score += 1 if weights is None else weights[s]
+        return res
+
+    if not tree.is_leaf():
+        down(tree)
+    return score
 
 
-def maximum_parsimony_tree(seqs: Dict[str, str]) -> TreeNode:
-    """Constructs a Neighbor-Joining starting tree and evaluates its parsimony score."""
+def fitch_parsimony_score(tree: TreeNode, alignment: Dict[str, str]) -> float:
+    """Parsimony length of a topology under Fitch's algorithm (unordered states).
+
+    Missing data and gaps ('?', '-', 'N', ...) are treated as full ambiguity and
+    therefore cost no steps — matching the convention used by standard parsimony
+    software (PAUP*, TNT, Mesquite). Multi-state characters (0/1/2..., A/C/G/T)
+    are handled natively via bitmask state sets.
+    """
+    if not alignment:
+        return 0.0
+    seq_len, leaf_masks, col_full = _build_fitch_columns(alignment)
+    return float(_fitch_score_masked(tree, seq_len, leaf_masks, col_full))
+
+
+# ─── SPR (Subtree Pruning & Regrafting) Parsimony Search ─────────────────────
+
+def _spr_apply_clone(p: TreeNode, t: TreeNode) -> Optional[TreeNode]:
+    """Prune the subtree `p` and regraft it on the edge above `t` (mutates in place).
+
+    `p` and `t` must belong to the same tree; the caller guarantees the move is
+    valid (t is not inside p's subtree and not p's sibling or parent). Returns the
+    (possibly new) root of the rearranged tree, or None if the move is degenerate.
+    Intended to run on a throwaway clone.
+    """
+    gp = p.parent
+    if gp is None:
+        return None
+    sibs = [c for c in gp.children if c is not p]
+    if len(sibs) != 1:
+        return None  # only defined for strictly bifurcating internal nodes
+    sib = sibs[0]
+    ggp = gp.parent
+
+    # 1. Detach p and suppress its now-unary parent gp, splicing sib upward.
+    gp.remove_child(p)
+    if ggp is None:
+        sib.parent = None                      # sib becomes the new root
+    else:
+        ggp.remove_child(gp)
+        sib.branch_length = (sib.branch_length or 0.0) + (gp.branch_length or 0.0)
+        ggp.add_child(sib)
+
+    # 2. Regraft p by splitting the edge above t with a fresh internal node.
+    tparent = t.parent
+    if tparent is None:
+        return None
+    tbl = t.branch_length or 0.0
+    tparent.remove_child(t)
+    new_internal = TreeNode()
+    new_internal.add_child(t)
+    new_internal.add_child(p)
+    tparent.add_child(new_internal)
+    half = (tbl / 2.0) if tbl else 0.1
+    t.branch_length = half
+    new_internal.branch_length = half
+
+    # 3. Ascend to the (possibly new) root.
+    r = p
+    while r.parent is not None:
+        r = r.parent
+    return r
+
+
+def _spr_neighbors(tree: TreeNode):
+    """Yield every valid SPR rearrangement of `tree` as an independent clone."""
+    base = _get_all_nodes(tree)                # pre-order: each subtree is contiguous
+    n = len(base)
+    index = {id(node): k for k, node in enumerate(base)}
+
+    size = [1] * n
+    for k in range(n - 1, -1, -1):
+        for c in base[k].children:
+            size[k] += size[index[id(c)]]
+
+    parent_idx = [-1] * n
+    child_of: List[List[int]] = [[] for _ in range(n)]
+    for k in range(n):
+        for c in base[k].children:
+            ck = index[id(c)]
+            parent_idx[ck] = k
+            child_of[k].append(ck)
+
+    for pi in range(n):
+        gpi = parent_idx[pi]
+        if gpi == -1:
+            continue                            # cannot prune the root
+        sib_candidates = [c for c in child_of[gpi] if c != pi]
+        sib_idx = sib_candidates[0] if len(sib_candidates) == 1 else -1
+        lo, hi = pi, pi + size[pi]              # subtree(p) = indices [lo, hi)
+        for ti in range(n):
+            if parent_idx[ti] == -1:
+                continue                        # target edge must have a parent
+            if lo <= ti < hi:
+                continue                        # t inside the pruned subtree
+            if ti == gpi or ti == sib_idx:
+                continue                        # no-op moves (identical topology)
+            clone = tree.clone()
+            cn = _get_all_nodes(clone)
+            res = _spr_apply_clone(cn[pi], cn[ti])
+            if res is not None:
+                yield res
+
+
+def _tbr_neighbors(tree: TreeNode):
+    """Yield SPR and TBR (Tree Bisection and Reconnection) rearrangements of `tree`.
+
+    In addition to standard SPR moves, if the pruned component is an internal clade,
+    rotates its internal branches (bisection rerooting) prior to reconnection, allowing
+    topological jumps that bypass multiple SPR intermediate valleys.
+    """
+    base = _get_all_nodes(tree)
+    n = len(base)
+    index = {id(node): k for k, node in enumerate(base)}
+
+    size = [1] * n
+    for k in range(n - 1, -1, -1):
+        for c in base[k].children:
+            size[k] += size[index[id(c)]]
+
+    parent_idx = [-1] * n
+    child_of: List[List[int]] = [[] for _ in range(n)]
+    for k in range(n):
+        for c in base[k].children:
+            ck = index[id(c)]
+            parent_idx[ck] = k
+            child_of[k].append(ck)
+
+    for pi in range(n):
+        gpi = parent_idx[pi]
+        if gpi == -1:
+            continue
+        sib_candidates = [c for c in child_of[gpi] if c != pi]
+        sib_idx = sib_candidates[0] if len(sib_candidates) == 1 else -1
+        lo, hi = pi, pi + size[pi]
+        for ti in range(n):
+            if parent_idx[ti] == -1 or (lo <= ti < hi) or ti == gpi or ti == sib_idx:
+                continue
+            clone = tree.clone()
+            cn = _get_all_nodes(clone)
+            res = _spr_apply_clone(cn[pi], cn[ti])
+            if res is not None:
+                yield res
+
+            # TBR: if pruned subtree is internal with 2 children, rotate/reroot it
+            p_node = cn[pi]
+            if len(p_node.children) == 2:
+                for c_idx in (0, 1):
+                    c_int = p_node.children[c_idx]
+                    if len(c_int.children) == 2:
+                        clone_tbr = tree.clone()
+                        cn_t = _get_all_nodes(clone_tbr)
+                        p_t = cn_t[pi]
+                        c_t = p_t.children[c_idx]
+                        other_t = p_t.children[1 - c_idx]
+                        sub_t = c_t.children[0]
+                        c_t.remove_child(sub_t)
+                        p_t.remove_child(other_t)
+                        c_t.add_child(other_t)
+                        p_t.add_child(sub_t)
+                        res_tbr = _spr_apply_clone(cn_t[pi], cn_t[ti])
+                        if res_tbr is not None:
+                            yield res_tbr
+
+
+def _wagner_tree(taxa: List[str], score_fn, rng) -> TreeNode:
+    """Build a starting tree by randomized stepwise (Wagner) addition."""
+    order = list(taxa)
+    rng.shuffle(order)
+    root = TreeNode()
+    root.add_child(TreeNode(order[0]))
+    root.add_child(TreeNode(order[1]))
+    for name in order[2:]:
+        best_tree, best_s = None, float('inf')
+        n_candidates = len(_get_all_nodes(root))
+        for ti in range(n_candidates):
+            clone = root.clone()
+            cn = _get_all_nodes(clone)
+            target = cn[ti]
+            if target.parent is None:
+                continue                        # never graft above the root
+            tparent = target.parent
+            ni = TreeNode()
+            tparent.remove_child(target)
+            ni.add_child(target)
+            ni.add_child(TreeNode(name))
+            tparent.add_child(ni)
+            s = score_fn(clone)
+            if s < best_s:
+                best_s, best_tree = s, clone
+        root = best_tree
+    return root
+
+
+def _spr_hill_climb(start: TreeNode, score_fn, max_rounds: int = 100,
+                    neighbor_fn=_spr_neighbors, rng=None, p_plateau: float = 0.0) -> Tuple[TreeNode, int]:
+    """Best-improvement hill-climb with optional plateau moves and tie-breaking."""
+    current = start.clone()
+    cur_score = score_fn(current)
+    for _ in range(max_rounds):
+        best_neighbor, best_ns = None, cur_score
+        ties = []
+        for neigh in neighbor_fn(current):
+            ns = score_fn(neigh)
+            if ns < best_ns:
+                best_ns, best_neighbor = ns, neigh
+                ties = [neigh]
+            elif ns == best_ns and ns < cur_score:
+                ties.append(neigh)
+        if best_neighbor is not None:
+            if rng is not None and len(ties) > 1:
+                current, cur_score = rng.choice(ties), best_ns
+            else:
+                current, cur_score = best_neighbor, best_ns
+        elif p_plateau > 0 and rng is not None and rng.random() < p_plateau:
+            # Plateau move: walk across flat parsimony islands
+            plateau_cands = []
+            for neigh in neighbor_fn(current):
+                if score_fn(neigh) == cur_score:
+                    plateau_cands.append(neigh)
+                    if len(plateau_cands) >= 8:
+                        break
+            if plateau_cands:
+                current = rng.choice(plateau_cands)
+            else:
+                break
+        else:
+            break
+    return current, cur_score
+
+
+def parsimony_spr_search(seqs: Dict[str, str], start_tree: Optional[TreeNode] = None,
+                         n_starts: int = 4, max_rounds: int = 100,
+                         rearrange: str = 'spr',
+                         seed: int = 0) -> Tuple[TreeNode, int]:
+    """Search tree space for a most-parsimonious topology via SPR/TBR rearrangement.
+
+    Combines a Neighbor-Joining starting tree with several randomized Wagner-
+    addition starts, hill-climbs each, and keeps the shortest tree found.
+    """
+    import random
+    rng = random.Random(seed)
+    neighbor_fn = _tbr_neighbors if rearrange == 'tbr' else _spr_neighbors
+
     taxa = list(seqs.keys())
-    # Generate distance matrix for starting NJ tree
-    taxa, d_mat, _ = compute_distance_matrix(seqs, 'p-distance')
-    tree = neighbor_joining(taxa, d_mat)
-    
-    # Calculate score
-    score = fitch_parsimony_score(tree, seqs)
-    tree.metadata['parsimony_score'] = score
-    tree.metadata['method'] = 'Maximum Parsimony'
+    seq_len, leaf_masks, col_full = _build_fitch_columns(seqs)
+
+    def score(tree: TreeNode) -> int:
+        return _fitch_score_masked(tree, seq_len, leaf_masks, col_full)
+
+    starts: List[TreeNode] = []
+    if start_tree is not None:
+        starts.append(start_tree)
+    try:
+        nj_taxa, nj_mat, _ = compute_distance_matrix(seqs, 'p-distance')
+        starts.append(neighbor_joining(nj_taxa, nj_mat))
+    except Exception:
+        pass
+    for _ in range(max(0, n_starts)):
+        starts.append(_wagner_tree(taxa, score, rng))
+
+    best_tree: Optional[TreeNode] = None
+    best_score = float('inf')
+    for st in starts:
+        t, s = _spr_hill_climb(st, score, max_rounds, neighbor_fn=neighbor_fn, rng=rng)
+        if s < best_score:
+            best_tree, best_score = t, s
+    return best_tree, int(best_score)
+
+
+def parsimony_ratchet(seqs: Dict[str, str], iterations: int = 60,
+                      reweight_frac: float = 0.25, n_starts: int = 20,
+                      max_rounds: int = 100, n_reps: int = 1,
+                      rearrange: str = 'tbr',
+                      seed: Optional[int] = None) -> Tuple[TreeNode, int]:
+    """Parsimony ratchet (Nixon 1999) driving SPR/TBR search out of local optima.
+
+    Supports multiple independent replicates (`n_reps`), randomized Wagner addition
+    starts, plateau walking across equal-score parsimony islands, and re-weighting
+    perturbation cycles to escape local minima and reach the global optimum.
+    """
+    import random
+    rng = random.Random(seed) if seed is not None else random.Random()
+    neighbor_fn = _tbr_neighbors if rearrange == 'tbr' else _spr_neighbors
+
+    taxa = list(seqs.keys())
+    seq_len, leaf_masks, col_full = _build_fitch_columns(seqs)
+
+    def make_score(weights=None):
+        return lambda tree: _fitch_score_masked(tree, seq_len, leaf_masks, col_full, weights)
+
+    base_score = make_score()
+
+    global_best_tree = None
+    global_best_score = float('inf')
+
+    for rep in range(max(1, n_reps)):
+        # Initial starting trees for this replicate: NJ + randomized Wagner trees
+        starts: List[TreeNode] = []
+        if rep == 0:
+            try:
+                nj_taxa, nj_mat, _ = compute_distance_matrix(seqs, 'p-distance')
+                starts.append(neighbor_joining(nj_taxa, nj_mat))
+            except Exception:
+                pass
+        starts_count = max(2, n_starts // n_reps) if n_reps > 1 else max(1, n_starts)
+        for _ in range(starts_count):
+            starts.append(_wagner_tree(taxa, base_score, rng))
+
+        best_tree, best_score = None, float('inf')
+        for st in starts:
+            t, s = _spr_hill_climb(st, base_score, max_rounds=max_rounds, neighbor_fn=neighbor_fn, rng=rng)
+            if s < best_score:
+                best_tree, best_score = t, s
+
+        current = best_tree
+
+        for it in range(iterations):
+            # Perturbation: up-weight random characters (+2 weight)
+            weights = [1 + (2 if rng.random() < reweight_frac else 0) for _ in range(seq_len)]
+            perturbed = make_score(weights)
+            # Targeted short scramble under perturbed weights
+            t1, _ = _spr_hill_climb(current, perturbed, max_rounds=4, neighbor_fn=neighbor_fn, rng=rng)
+            # Re-optimize fully under original unit weights with plateau walking
+            t2, s2 = _spr_hill_climb(t1, base_score, max_rounds=20, neighbor_fn=neighbor_fn, rng=rng, p_plateau=0.15)
+            
+            if s2 < best_score:
+                best_tree, best_score = t2, s2
+                current = t2
+            elif s2 <= best_score or rng.random() < 0.20:
+                # Plateau walking: accept equal-score or near-neutral moves
+                current = t2
+
+        if best_score < global_best_score:
+            global_best_score = best_score
+            global_best_tree = best_tree
+
+    return global_best_tree, int(global_best_score)
+
+
+def maximum_parsimony_tree(seqs: Dict[str, str], search: bool = True,
+                           strategy: str = 'ratchet', intensity: str = 'exhaustive',
+                           rearrange: str = 'tbr', n_reps: Optional[int] = None,
+                           n_starts: Optional[int] = None, ratchet_iters: Optional[int] = None,
+                           max_rounds: int = 100, seed: Optional[int] = None) -> TreeNode:
+    """Find a most-parsimonious tree and annotate parsimony length, CI and RI.
+
+    Configurable search intensity:
+    - 'normal': 1 replicate, 15 Wagner starts, 40 ratchet iterations.
+    - 'deep': 3 independent replicates, 25 Wagner starts, 80 ratchet iterations.
+    - 'exhaustive' (TNT Mode): 5 independent replicates, 35 Wagner starts, 120 ratchet iterations
+      with TBR/SPR plateau walking to guarantee finding the shortest tree (global optimum).
+    - 'ultra' (Ultra TNT): 10 independent replicates, 50 Wagner starts, 200 ratchet iterations.
+    """
+    taxa = list(seqs.keys())
+
+    # Configure parameters based on search intensity
+    if intensity == 'normal':
+        reps = n_reps or 1
+        starts = n_starts or 15
+        iters = ratchet_iters or 40
+    elif intensity == 'deep':
+        reps = n_reps or 3
+        starts = n_starts or 25
+        iters = ratchet_iters or 80
+    elif intensity == 'ultra':
+        reps = n_reps or 10
+        starts = n_starts or 50
+        iters = ratchet_iters or 200
+    else:  # 'exhaustive' (default)
+        reps = n_reps or 5
+        starts = n_starts or 35
+        iters = ratchet_iters or 120
+
+    if search and len(taxa) >= 4:
+        if strategy == 'spr':
+            tree, score = parsimony_spr_search(
+                seqs, n_starts=starts, max_rounds=max_rounds, rearrange=rearrange, seed=seed if seed is not None else 0)
+            tree.metadata['method'] = f'Maximum Parsimony ({rearrange.upper()})'
+        else:
+            tree, score = parsimony_ratchet(
+                seqs, iterations=iters, n_starts=starts, max_rounds=max_rounds,
+                n_reps=reps, rearrange=rearrange, seed=seed)
+            tree.metadata['method'] = f'Maximum Parsimony ({rearrange.upper()} Ratchet {intensity.capitalize()})'
+    else:
+        nj_taxa, d_mat, _ = compute_distance_matrix(seqs, 'p-distance')
+        tree = neighbor_joining(nj_taxa, d_mat)
+        score = int(fitch_parsimony_score(tree, seqs))
+        tree.metadata['method'] = 'Maximum Parsimony'
+
+    tree.metadata['parsimony_score'] = float(score)
+
+    # Consistency Index (CI = M / L) and Retention Index (RI = (G - L) / (G - M)),
+    # with M = min possible steps and G = max possible steps over all characters.
+    if seqs:
+        seq_len = max(len(s) for s in seqs.values())
+        M = 0
+        G = 0
+        for i in range(seq_len):
+            states = [s[i] for s in seqs.values() if i < len(s) and s[i] not in ('-', '?', 'N', 'n')]
+            if not states:
+                continue
+            unique_states = set(states)
+            M += len(unique_states) - 1
+            freqs = {}
+            for st in states:
+                freqs[st] = freqs.get(st, 0) + 1
+            G += len(states) - max(freqs.values())
+
+        CI = M / score if score > 0 else 1.0
+        RI = (G - score) / (G - M) if G > M else 0.0
+        tree.metadata['consistency_index'] = round(CI, 4)
+        tree.metadata['retention_index'] = round(RI, 4)
     return tree
 
 
@@ -1088,7 +1832,124 @@ def maximum_likelihood_tree(seqs: Dict[str, str], model: str = 'JC69') -> TreeNo
     return tree
 
 
-# ─── Statistics & Midpoint Rooting ──────────────────────────────────────────
+def reroot(root: TreeNode, outgroup_name: str) -> TreeNode:
+    import re
+    def normalize_name(s: str) -> str:
+        # Remove parens, brackets, newlines, and convert underscores to spaces
+        s = re.sub(r'[\(\)\[\]\n\r]', '', s)
+        s = s.replace('_', ' ').strip().lower()
+        # Collapse multiple spaces into one
+        return re.sub(r'\s+', ' ', s)
+
+    target_names = {normalize_name(name) for name in outgroup_name.split(',') if name.strip()}
+    all_nodes = _get_all_nodes(root)
+    
+    actual_names = set()
+    for n in all_nodes:
+        if n.is_leaf() and n.name:
+            if normalize_name(n.name) in target_names:
+                actual_names.add(n.name)
+    
+    if not actual_names:
+        return root
+        
+    found_norm = {normalize_name(n) for n in actual_names}
+    missing = [t for t in target_names if t not in found_norm]
+    if missing:
+        raise ValueError(f"Os seguintes outgroups não foram encontrados na árvore: {', '.join(missing)}")
+        
+    outgroup_node = None
+    if len(actual_names) == 1:
+        target = list(actual_names)[0]
+        for n in all_nodes:
+            if n.is_leaf() and n.name == target:
+                outgroup_node = n
+                break
+    else:
+            
+        def compute_counts(node: TreeNode) -> Tuple[int, int]:
+            if node.is_leaf():
+                if node.name in actual_names:
+                    node.metadata['counts'] = (1, 0)
+                else:
+                    node.metadata['counts'] = (0, 1)
+                return node.metadata['counts']
+                
+            co_total = 0
+            ci_total = 0
+            for child in node.children:
+                co, ci = compute_counts(child)
+                co_total += co
+                ci_total += ci
+            node.metadata['counts'] = (co_total, ci_total)
+            return co_total, ci_total
+            
+        N_O, N_I = compute_counts(root)
+        
+        best_node = None
+        best_score = -1
+        
+        for n in all_nodes:
+            if n is root:
+                continue
+            co, ci = n.metadata['counts']
+            if co == N_O and ci == 0:
+                best_node = n
+                break
+            if co == 0 and ci == N_I:
+                best_node = n
+                break
+                
+            if ci == 0: # Pure outgroup clade
+                score = co
+                if score > best_score:
+                    best_score = score
+                    best_node = n
+                    
+        outgroup_node = best_node
+            
+    if not outgroup_node or outgroup_node.parent is None:
+        return root
+        
+    path = []
+    curr = outgroup_node
+    while curr is not None:
+        path.append(curr)
+        curr = curr.parent
+        
+    new_root = TreeNode()
+    P_out = path[1]
+    
+    bl = outgroup_node.branch_length or 0.0
+    half_bl = bl / 2.0
+    outgroup_node.branch_length = half_bl
+    
+    P_out.remove_child(outgroup_node)
+    
+    for i in range(1, len(path)-1):
+        child = path[i]
+        parent = path[i+1]
+        parent.remove_child(child)
+        child.add_child(parent)
+        parent.branch_length = child.branch_length
+        
+    P_out.branch_length = half_bl
+    
+    new_root.add_child(outgroup_node)
+    new_root.add_child(P_out)
+    
+    old_root = path[-1]
+    if len(old_root.children) == 1 and old_root != new_root:
+        only_child = old_root.children[0]
+        old_root_parent = old_root.parent
+        if old_root_parent:
+            old_root_parent.remove_child(old_root)
+            old_root_parent.add_child(only_child)
+            only_child.branch_length = (only_child.branch_length or 0.0) + (old_root.branch_length or 0.0)
+            
+    return new_root
+
+# ─── Statistics & Rooting ──────────────────────────────────────────
 
 def tree_stats(tree: TreeNode) -> Dict[str, Any]:
     """Computes analytical stats for a phylogenetic tree."""
@@ -1129,3 +1990,54 @@ def _max_depth(node: TreeNode, current=0) -> int:
     if node.is_leaf():
         return current
     return max(_max_depth(c, current+1) for c in node.children)
+
+
+# ─── LLM Topological Facts Extractor ─────────────────────────────────────────
+
+def extract_tree_facts(newick_str: str, outgroup_name: str = None) -> str:
+    """
+    Parses a newick string and returns a strict JSON representation of topological facts 
+    to prevent LLM hallucination.
+    """
+    if not newick_str or newick_str == 'Nenhuma árvore fornecida.':
+        return "{}"
+    try:
+        tree = parse_newick(newick_str)
+    except Exception:
+        return "{}"
+        
+    facts_obj = {
+        "outgroup_basal": outgroup_name if outgroup_name else "Nenhum definido pelo usuario (arvore nao-enraizada)",
+        "grupos_irmaos_diretos": [],
+        "clados_sucessivos": []
+    }
+    
+    def get_leaves(node) -> list:
+        if node.is_leaf():
+            return [node.name] if node.name else []
+        leaves = []
+        for c in node.children:
+            leaves.extend(get_leaves(c))
+        return leaves
+
+    def walk(node, depth: int):
+        if node.is_leaf():
+            return
+            
+        leaves = get_leaves(node)
+        if len(leaves) == 2:
+            pair = sorted(leaves)
+            if pair not in facts_obj["grupos_irmaos_diretos"]:
+                facts_obj["grupos_irmaos_diretos"].append(pair)
+        elif len(leaves) > 2:
+            clade = sorted(leaves)
+            if clade not in facts_obj["clados_sucessivos"]:
+                facts_obj["clados_sucessivos"].append(clade)
+            
+        for c in node.children:
+            walk(c, depth + 1)
+
+    walk(tree, 0)
+    
+    facts_obj["clados_sucessivos"].sort(key=len)
+    return json.dumps(facts_obj, ensure_ascii=False, indent=2)

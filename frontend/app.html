@@ -14,8 +14,28 @@
     
     <!-- Custom Style Sheet -->
     <link rel="stylesheet" href="styles.css">
+    
+    <!-- Premium Chat Typography (Forced Inline to Bypass Cache) -->
+    <style>
+        .chat-bubble { max-width: 92% !important; padding: 18px 24px !important; border-radius: 12px !important; font-size: 15px !important; line-height: 1.7 !important; letter-spacing: 0.1px !important; }
+        .chat-bubble.user { border-bottom-right-radius: 4px !important; }
+        .chat-bubble.ai { background: var(--bg-secondary) !important; color: var(--text-primary) !important; border: 1px solid var(--border-light) !important; box-shadow: var(--shadow-soft) !important; border-bottom-left-radius: 4px !important; }
+        .chat-bubble.ai strong { color: var(--accent-teal) !important; font-weight: 600 !important; }
+        .chat-bubble.ai h1, .chat-bubble.ai h2, .chat-bubble.ai h3 { margin-top: 20px !important; margin-bottom: 12px !important; color: var(--accent-coral) !important; font-size: 17px !important; font-family: var(--font-heading) !important; border-bottom: 1px solid var(--border-light) !important; padding-bottom: 6px !important; }
+        .chat-bubble.ai p { margin-bottom: 14px !important; }
+        .chat-bubble.ai ul, .chat-bubble.ai ol { margin-left: 24px !important; margin-bottom: 14px !important; }
+        .chat-bubble.ai li { margin-bottom: 6px !important; }
+        .chat-bubble.ai pre { background: var(--bg-primary) !important; padding: 16px !important; border-radius: 8px !important; overflow-x: auto !important; margin-bottom: 14px !important; font-family: var(--font-mono) !important; font-size: 13.5px !important; border: 1px solid var(--border-light) !important; }
+        .chat-bubble.ai code { background: var(--bg-primary) !important; padding: 2px 6px !important; border-radius: 4px !important; font-family: var(--font-mono) !important; font-size: 13.5px !important; color: var(--accent-coral) !important; }
+    </style>
+    
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script>
+        if (localStorage.getItem('mytrees_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    </script>
 </head>
-<body class="view-workspace">
+<body class="view-matriz">
 
     <!-- ─── Premium Application Header ──────────────────────────────────────── -->
     <header>
@@ -27,9 +47,10 @@
 
         <!-- Top-level view tabs -->
         <nav class="view-tabs" id="view-tabs">
-            <button class="view-tab active" data-view="workspace" onclick="switchView('workspace', this)">Árvore</button>
-            <button class="view-tab" data-view="matriz" onclick="switchView('matriz', this)">Matriz</button>
+            <button class="view-tab active" data-view="matriz" onclick="switchView('matriz', this)">Matriz</button>
+            <button class="view-tab" data-view="workspace" onclick="switchView('workspace', this)">Árvore</button>
             <button class="view-tab" data-view="estatisticas" onclick="switchView('estatisticas', this)">Estatísticas</button>
+            <button class="view-tab" data-view="ia" onclick="switchView('ia', this)">IA</button>
         </nav>
 
         <!-- Authenticated user area (hidden until logged in) -->
@@ -38,6 +59,13 @@
             <button class="btn btn-secondary btn-sm btn-auto" type="button" onclick="showDocs()">Documentação</button>
             <button class="btn btn-secondary btn-sm btn-auto" type="button" onclick="window.location.href='/'">Início</button>
             <button id="logout-btn" class="btn btn-secondary btn-sm btn-auto" type="button">Sair</button>
+        </div>
+
+        <!-- Theme Toggle -->
+        <div class="theme-toggle" style="margin-left: 12px; display: flex; align-items: center;">
+            <button id="btn-theme-toggle" class="btn btn-secondary btn-sm btn-auto" onclick="toggleTheme()" title="Alternar Modo Escuro/Claro">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="icon-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            </button>
         </div>
     </header>
 
@@ -116,13 +144,13 @@
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
                         <span>Solte arquivos FASTA / PHYLIP / CSV / NWK</span>
-                        <input type="file" id="file-input" style="display: none;" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt,.nwk">
+                        <input type="file" id="file-input" style="display: none;" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt,.nwk,.nex,.nexus,.tnt">
                     </div>
 
                     <!-- Text Area Copy Paste input -->
                     <div class="form-group">
-                        <label for="raw-input">Conteúdo do Arquivo (FASTA, PHYLIP, NEWICK)</label>
-                        <textarea id="raw-input" placeholder="Cole suas sequências alinhadas em formato FASTA ou PHYLIP, ou insira uma árvore em Newick para começar..."></textarea>
+                        <label for="raw-input">Conteúdo do Arquivo (FASTA, PHYLIP, Morfológico, NEWICK)</label>
+                        <textarea id="raw-input" placeholder="Cole sequências moleculares (FASTA/PHYLIP), uma matriz de caracteres morfológicos, ou uma árvore Newick..." onchange="autoDetectMorphologicalModel()" onpaste="setTimeout(autoDetectMorphologicalModel, 100)"></textarea>
                     </div>
                 </div>
             </div>
@@ -137,15 +165,18 @@
 
                     <!-- Distance model selector -->
                     <div class="form-group" id="group-model">
-                        <label for="distance-model">Modelo de Distância Evolutiva</label>
-                        <select id="distance-model">
-                            <option value="JC69">Jukes-Cantor (JC69)</option>
-                            <option value="K2P" selected>Kimura 2-Parâmetros (K2P)</option>
-                            <option value="F84">Felsenstein 1984 (F84)</option>
-                            <option value="LogDet">LogDet / Distância Paralinear</option>
-                            <option value="p-distance">p-distância (Proporção Pura)</option>
+                        <label for="distance-model">Modelo de Distância</label>
+                        <select id="distance-model" onchange="updateModelHelper()">
+                            <option value="none" selected>Sem modelo (Morfológico / Hamming)</option>
+                            <optgroup label="── Modelos Moleculares (DNA/RNA) ──">
+                                <option value="JC69">Jukes-Cantor (JC69)</option>
+                                <option value="K2P">Kimura 2-Parâmetros (K2P)</option>
+                                <option value="F84">Felsenstein 1984 (F84)</option>
+                                <option value="LogDet">LogDet / Distância Paralinear</option>
+                                <option value="p-distance">p-distância (Proporção Pura)</option>
+                            </optgroup>
                         </select>
-                        <span class="input-helper">Frequências e transições calculadas empiricamente.</span>
+                        <span class="input-helper" id="model-helper"><b>Modo morfológico:</b> Conta o número absoluto de estados divergentes (Distância de Hamming). Para sequências de DNA, selecione um modelo molecular acima.</span>
                     </div>
 
                     <!-- Reconstruction method selector -->
@@ -163,6 +194,36 @@
                         <span class="input-helper">ML otimiza comprimentos de ramos por otimização heurística.</span>
                     </div>
 
+                    <!-- Parsimony Search Options -->
+                    <div class="form-group" id="group-parsimony-options" style="display: none;">
+                        <label for="parsimony-intensity">Intensidade da Busca (Máxima Parsimônia)</label>
+                        <select id="parsimony-intensity">
+                            <option value="normal">Normal (Heurística Rápida - 15 Wagner + 40 ciclos Ratchet)</option>
+                            <option value="deep">Busca Profunda (3 réplicas + 80 ciclos Ratchet)</option>
+                            <option value="exhaustive" selected>Força Bruta / Máximo TNT (5 réplicas + 120 ciclos Ratchet - Recomendado para cravar 114 passos)</option>
+                            <option value="ultra">Ultra TNT Exaustivo (10 réplicas + 200 ciclos Ratchet - Varredura Global Máxima)</option>
+                        </select>
+                        <span class="input-helper">Explora múltiplos pontos de partida e perturbações de peso (Ratchet de Nixon) para escapar de mínimos locais e encontrar a árvore mais curta absoluta.</span>
+
+                        <div style="margin-top: 10px;">
+                            <label for="parsimony-rearrange">Rearranjo de Ramos (Branch Swapping)</label>
+                            <select id="parsimony-rearrange">
+                                <option value="tbr" selected>TBR (Tree Bisection & Reconnection - Modo mais agressivo do TNT)</option>
+                                <option value="spr">SPR (Subtree Pruning & Regrafting Clássico)</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="parsimony-reps">Réplicas Independentes (Wagner Starts)</label>
+                            <select id="parsimony-reps">
+                                <option value="auto" selected>Automático (definido pela intensidade)</option>
+                                <option value="5">5 réplicas independentes</option>
+                                <option value="10">10 réplicas independentes</option>
+                                <option value="20">20 réplicas independentes (super varredura)</option>
+                            </select>
+                        </div>
+                    </div>
+
                     <!-- Bootstrap replicates -->
                     <div class="form-group" id="group-bootstrap">
                         <label for="bootstrap-reps">Réplicas de Bootstrap</label>
@@ -175,10 +236,20 @@
                         <span class="input-helper">Suporte estatístico dos ramos (apenas métodos de distância: NJ/UPGMA/WPGMA/FM/ME, requer servidor).</span>
                     </div>
 
-                    <!-- Build button -->
+                    <!-- Outgroup selection -->
+                    <div class="form-group" id="group-outgroup">
+                        <label for="outgroup-input">Linhagem Basal (Outgroup)</label>
+                        <input type="text" id="outgroup-input" placeholder="Opcional: Nome(s) da(s) espécie(s), separados por vírgula" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border-light); background: var(--bg-primary); color: var(--text-primary); font-family: inherit;">
+                        <span class="input-helper">Define matematicamente a raiz da árvore e orienta a Inteligência Artificial.</span>
+                    </div>
+
                     <button class="btn btn-primary" id="build-btn" onclick="buildPhylogeny()">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V14"/><path d="M12 14L7 8"/><path d="M12 14L17 8"/><path d="M7 8L5 5"/><path d="M7 8L9 5"/><path d="M17 8L15 5"/><path d="M17 8L19 5"/></svg>
                         Construir Árvore
+                    </button>
+                    <button class="btn" id="reset-btn" onclick="resetApp()" style="background: var(--surface-hover); color: var(--text-primary); margin-top: 10px; width: 100%;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                        Reiniciar
                     </button>
                 </div>
             </div>
@@ -210,6 +281,13 @@
                             <line x1="12" y1="17" x2="21" y2="17"></line>
                         </svg>
                     </button>
+                    <button class="tool-btn" id="btn-layout-slanted-clad" title="Cladograma Inclinado (Slanted)" onclick="changeTreeLayout('slanted-cladogram', this)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="12" x2="11" y2="12"></line>
+                            <line x1="11" y1="12" x2="21" y2="4"></line>
+                            <line x1="11" y1="12" x2="21" y2="20"></line>
+                        </svg>
+                    </button>
                     <button class="tool-btn" id="btn-layout-circ-phy" title="Filograma Circular" onclick="changeTreeLayout('circular-phylogram', this)">
                         <!-- Circular Visual Icon -->
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -234,15 +312,24 @@
 
                 <!-- Scaling controls -->
                 <div class="toolbar-group">
-                    <span class="toolbar-label">Escala X:</span>
-                    <div class="slider-container">
-                        <input type="range" id="scale-x" min="0.1" max="3.0" step="0.1" value="1.0" oninput="updateScales()">
-                        <span class="slider-val" id="val-scale-x">1.0</span>
+                    <span class="toolbar-label">Zoom:</span>
+                    <button class="tool-btn" onclick="zoomTree(0.2)" title="Aumentar Zoom (+)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                    </button>
+                    <button class="tool-btn" onclick="zoomTree(-0.2)" title="Diminuir Zoom (-)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                    </button>
+                </div>
+                <div class="toolbar-divider"></div>
+                <div class="toolbar-group">
+                    <span class="toolbar-label">Eixos:</span>
+                    <span class="toolbar-label" style="margin-left: 4px;">X:</span>
+                    <div class="slider-container" style="width: 50px;">
+                        <input type="range" id="scale-x" min="0.1" max="5.0" step="0.1" value="1.0" oninput="updateScales()">
                     </div>
-                    <span class="toolbar-label" style="margin-left: 8px;">Escala Y:</span>
-                    <div class="slider-container">
-                        <input type="range" id="scale-y" min="0.1" max="3.0" step="0.1" value="1.0" oninput="updateScales()">
-                        <span class="slider-val" id="val-scale-y">1.0</span>
+                    <span class="toolbar-label" style="margin-left: 8px;">Y:</span>
+                    <div class="slider-container" style="width: 50px;">
+                        <input type="range" id="scale-y" min="0.1" max="5.0" step="0.1" value="1.0" oninput="updateScales()">
                     </div>
                 </div>
 
@@ -250,6 +337,9 @@
 
                 <!-- Scientific Actions -->
                 <div class="toolbar-group">
+                    <button class="btn btn-secondary btn-sm" id="btn-figtree-preset" title="Aplicar Estilo FigTree / Publicação Científica (Cladograma, Times New Roman, Rótulos Alinhados)" onclick="applyFigTreePresetUI()" style="font-weight: 600; color: #0b3d50; border-color: #2b9e9e;">
+                        ✦ Estilo FigTree
+                    </button>
                     <button class="btn btn-secondary btn-sm" id="undo-btn" title="Desfazer última alteração (Ctrl+Z)" onclick="undoLastChange()" disabled>
                         ↶ Desfazer
                     </button>
@@ -267,7 +357,7 @@
             </div>
 
             <!-- SVG Workspace Canvas -->
-            <div class="svg-workspace" id="canvas-area">
+            <div class="svg-workspace" id="canvas-area" style="overflow: auto;">
                 <div id="empty-state" class="empty-state">
                     <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 22V14"/><path d="M12 14L7 8"/><path d="M12 14L17 8"/><path d="M7 8L5 5"/><path d="M7 8L9 5"/><path d="M17 8L15 5"/><path d="M17 8L19 5"/>
@@ -318,15 +408,37 @@
                             <div class="form-group">
                                 <label>Fonte</label>
                                 <select id="taxa-font" oninput="updateLabelConfig()">
+                                    <option value="'Times New Roman', Times, serif">Times New Roman</option>
+                                    <option value="Georgia, serif">Georgia</option>
                                     <option value="Inter">Inter (Sans)</option>
-                                    <option value="IBM Plex Mono">Plex Mono</option>
+                                    <option value="'IBM Plex Mono', monospace">Plex Mono</option>
                                     <option value="Arial">Arial</option>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label>Cor</label>
-                                <input type="color" id="taxa-color" value="#0f4c64" oninput="updateLabelConfig()" class="color-input-block">
+                                <input type="color" id="taxa-color" value="#111111" oninput="updateLabelConfig()" class="color-input-block">
                             </div>
+                        </div>
+                        <div class="style-grid-row" style="margin-top: 8px;">
+                            <label style="font-size: 11px;">Alinhar Rótulos à Direita</label>
+                            <input type="checkbox" id="toggle-align-tips" checked oninput="updateLabelConfig()">
+                        </div>
+                        <div class="style-grid-row" style="margin-top: 6px;">
+                            <label style="font-size: 11px;">Linhas-Guia Pontilhadas</label>
+                            <input type="checkbox" id="toggle-guide-lines" checked oninput="updateLabelConfig()">
+                        </div>
+                        <div class="style-grid-row" style="margin-top: 6px;">
+                            <label style="font-size: 11px;">Nomes em Itálico Científico</label>
+                            <input type="checkbox" id="toggle-italic-taxa" checked oninput="updateLabelConfig()">
+                        </div>
+                        <div class="style-grid-row" style="margin-top: 6px;">
+                            <label style="font-size: 11px;">Substituir '_' por espaços</label>
+                            <input type="checkbox" id="toggle-clean-taxa" checked oninput="updateLabelConfig()">
+                        </div>
+                        <div class="style-grid-row" style="margin-top: 6px;">
+                            <label style="font-size: 11px;">Pontos nos Nós Internos</label>
+                            <input type="checkbox" id="toggle-node-dots" oninput="updateLabelConfig()">
                         </div>
                     </div>
 
@@ -499,11 +611,12 @@
 
     <!-- Load Local Modules and Orchestration Script -->
     <script src="mytrees.js"></script>
-    <script src="visualization.js"></script>
+    <script src="visualization.js?v=2.2"></script>
     <script src="auth.js"></script>
     
     <!-- ─── Core Orchestrator Script ──────────────────────────────────────── -->
     <script>
+        window.currentStats = null;
         // Server integration ping check. Relative path keeps requests same-origin
         // so the session cookie is sent and there is no CORS dependency.
         const API_URL = '/api';
@@ -524,6 +637,50 @@
             section.classList.toggle('active');
         }
 
+        // Dynamic helper text for the distance model selector
+        function updateModelHelper() {
+            const model = document.getElementById('distance-model').value;
+            const helper = document.getElementById('model-helper');
+            if (!helper) return;
+            const texts = {
+                'none': '<b>Modo morfológico:</b> Conta o número absoluto de estados divergentes (Distância de Hamming). Adequado para matrizes de caracteres discretos (0, 1, 2, ?).',
+                'JC69': 'Modelo com taxa de substituição única. Assume frequências iguais de bases (A=C=G=T=25%).',
+                'K2P':  'Diferencia transições (A↔G, C↔T) de transversões. Modelo mais utilizado.',
+                'F84':  'Modelo com frequências empíricas de bases e parâmetro de transição/transversão.',
+                'LogDet': 'Distância paralinear não-paramétrica. Robusto contra variação composicional.',
+                'p-distance': 'Proporção bruta de sítios diferentes. Sem correção para substituições múltiplas.'
+            };
+            helper.innerHTML = texts[model] || '';
+        }
+
+        // Auto-select Hamming model when morphological data is detected
+        function autoDetectMorphologicalModel() {
+            const rawText = (document.getElementById('raw-input').value || '').trim();
+            if (!rawText) return;
+            // Check if data contains typical morphological states (mostly 0-9 and ?)
+            const lines = rawText.split(/\r?\n/).filter(l => l.trim());
+            const dataLines = lines.slice(0, 8);
+            let morphoScore = 0;
+            let molecularScore = 0;
+            for (const line of dataLines) {
+                if (line.startsWith('>')) { molecularScore += 2; continue; }
+                const parts = line.trim().split(/\s+/);
+                if (parts.length < 2) continue;
+                const vals = parts.slice(1).join('');
+                // Count morphological chars (0-9, ?) vs molecular chars (ACGT)
+                for (const ch of vals) {
+                    if ('0123456789'.includes(ch)) morphoScore++;
+                    else if ('?-'.includes(ch)) morphoScore += 0.5;
+                    else if ('ACGTacgt'.includes(ch)) molecularScore++;
+                }
+            }
+            const modelSelect = document.getElementById('distance-model');
+            if (morphoScore > molecularScore && morphoScore > 3) {
+                modelSelect.value = 'none';
+                updateModelHelper();
+            }
+        }
+
         // Tab switcher for bottom stats drawer
         function switchDrawerTab(tabId, button) {
             document.querySelectorAll('.drawer-tab').forEach(t => t.classList.remove('active'));
@@ -535,65 +692,141 @@
 
         // Input type selection controller
         // Auto-detecta o tipo de entrada pelo conteudo (FASTA, PHYLIP,
-        // matriz de distancias ou Newick). Nao ha mais seletor manual.
+        // matriz de distancias, matriz de caracteres morfologicos ou Newick).
         function detectInputType(text) {
             const t = (text || '').trim();
             if (!t) return 'alignment';
+            // FASTA
             if (t[0] === '>') return 'alignment';
+            // Newick
             if (t[0] === '(') return 'newick';
-            const lines = t.split(/\r?\n/);
-            const hasCommas = lines.slice(0, 3).some(l => l.includes(','));
+            // NEXUS & TNT
+            if (t.toUpperCase().startsWith('#NEXUS') || /\bMATRIX\b/i.test(t)) return 'alignment';
+            if (/\bxread\b/i.test(t)) return 'alignment';
+
+            const lines = t.split(/\r?\n/).filter(l => l.trim());
             const tok = s => s.replace(/[;,\t]+/g, ' ').trim().split(/\s+/);
+
+            // Check PHYLIP header: first line with 1 or 2 integers only
             const first = tok(lines[0]);
-            if (first.length === 1 && /^\d+$/.test(first[0])) return 'matrix';
-            if (first.length === 2 && /^\d+$/.test(first[0]) && /^\d+$/.test(first[1])) return 'alignment';
-            if (hasCommas) return 'matrix';   // CSV => matriz de distancias
-            const second = tok(lines[1] || '');
-            const numericCols = second.slice(1).filter(x => x !== '' && !isNaN(Number(x))).length;
-            if (numericCols >= 2 && numericCols >= second.length - 2) return 'matrix';
+            const isPhylipHeader = (first.length === 2 && /^\d+$/.test(first[0]) && /^\d+$/.test(first[1]));
+            const isCountLine = (first.length === 1 && /^\d+$/.test(first[0]));
+
+            // Examine data lines (skip header if present)
+            const dataStart = (isPhylipHeader || isCountLine) ? 1 : 0;
+            const sampleLines = lines.slice(dataStart, dataStart + 5);
+
+            // Gather all numeric tokens from data lines (skip first token = taxon name)
+            let hasDecimals = false;
+            let hasMissing = false;       // ? or - in value columns
+            let hasSmallIntegers = false;  // values are 0-9 (single digit, character states)
+            let totalNumTokens = 0;
+
+            for (const line of sampleLines) {
+                const parts = tok(line);
+                if (parts.length < 2) continue;
+                // parts[0] is taxon name, rest are values
+                const vals = parts.slice(1);
+                for (const v of vals) {
+                    if (v === '?' || v === '-') {
+                        hasMissing = true;
+                        continue;
+                    }
+                    if (/^-?\d+\.\d+$/.test(v) || /^-?\d+[eE][+-]?\d+$/.test(v)) {
+                        hasDecimals = true;
+                        totalNumTokens++;
+                    } else if (/^\d$/.test(v)) {
+                        // Single digit 0-9: typical morphological state
+                        hasSmallIntegers = true;
+                        totalNumTokens++;
+                    } else if (/^\d+$/.test(v)) {
+                        totalNumTokens++;
+                    }
+                }
+            }
+
+            // --- Decision logic ---
+
+            // PHYLIP alignment header (ntaxa nchars): always alignment
+            if (isPhylipHeader) return 'alignment';
+
+            // If there's missing data (? or -) in the numeric columns, or only
+            // single-digit integers, it's almost certainly morphological characters
+            if (hasMissing && !hasDecimals) return 'alignment';
+            if (hasSmallIntegers && !hasDecimals && !hasMissing) {
+                // All values are single digits (0-9) with no decimals:
+                // morphological matrix (e.g. "Taxon 0 1 0 2 1")
+                return 'alignment';
+            }
+
+            // Count-only PHYLIP header (just "N") => distance matrix
+            if (isCountLine) return 'matrix';
+
+            // CSV with commas => distance matrix
+            const hasCommas = lines.slice(0, 3).some(l => l.includes(','));
+            if (hasCommas && hasDecimals) return 'matrix';
+
+            // Lines with decimal floats and many numeric columns => distance matrix
+            if (hasDecimals && totalNumTokens >= 2) return 'matrix';
+
+            // Fallback: treat as alignment
             return 'alignment';
         }
 
 
         // File Drag and Drop handlers
-        const dropZone = document.getElementById('drop-zone');
-        
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.style.borderColor = 'var(--accent-cyan)';
-            dropZone.style.background = 'rgba(34, 211, 238, 0.02)';
-        });
-        
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.style.borderColor = 'var(--border-medium)';
-            dropZone.style.background = 'transparent';
-        });
-        
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.style.borderColor = 'var(--border-medium)';
-            dropZone.style.background = 'transparent';
+        function setupDropZone(zoneId, fileInputId) {
+            const dropZone = document.getElementById(zoneId);
+            const fileInput = document.getElementById(fileInputId);
+            if (!dropZone || !fileInput) return;
             
-            if (e.dataTransfer.files.length > 0) {
-                handleUploadedFile(e.dataTransfer.files[0]);
-            }
-        });
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.style.borderColor = 'var(--accent-cyan)';
+                dropZone.style.background = 'rgba(34, 211, 238, 0.02)';
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.style.borderColor = 'var(--border-medium)';
+                dropZone.style.background = 'transparent';
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.style.borderColor = 'var(--border-medium)';
+                dropZone.style.background = 'transparent';
+                if (e.dataTransfer.files.length > 0) handleUploadedFile(e.dataTransfer.files[0], fileInputId);
+            });
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) handleUploadedFile(e.target.files[0], fileInputId);
+            });
+        }
         
-        dropZone.addEventListener('click', () => {
-            document.getElementById('file-input').click();
-        });
-        
-        document.getElementById('file-input').addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleUploadedFile(e.target.files[0]);
+        document.addEventListener('DOMContentLoaded', () => {
+            setupDropZone('drop-zone', 'file-input');
+            setupDropZone('matriz-drop', 'matriz-file');
+
+            // Toggle parsimony intensity selector when method is MP
+            const methodSel = document.getElementById('reconstruct-method');
+            if (methodSel) {
+                const updateParsimonyUI = () => {
+                    const groupPars = document.getElementById('group-parsimony-options');
+                    if (groupPars) groupPars.style.display = methodSel.value === 'MP' ? 'block' : 'none';
+                };
+                methodSel.addEventListener('change', updateParsimonyUI);
+                updateParsimonyUI();
             }
         });
 
-        function handleUploadedFile(file) {
+        function handleUploadedFile(file, inputId) {
             const reader = new FileReader();
             reader.onload = function(evt) {
-                // O tipo de entrada e detectado automaticamente ao construir.
-                document.getElementById('raw-input').value = evt.target.result;
+                if (inputId === 'matriz-file') {
+                    document.getElementById('matriz-input').value = evt.target.result;
+                } else {
+                    document.getElementById('raw-input').value = evt.target.result;
+                    // Auto-detect if the data is morphological and switch model
+                    autoDetectMorphologicalModel();
+                }
             };
             reader.readAsText(file);
         }
@@ -627,13 +860,51 @@
             config.branchLengthSize = parseInt(document.getElementById('branch-len-size').value);
             config.branchLengthColor = document.getElementById('branch-len-color').value;
             
+            if (document.getElementById('toggle-align-tips')) {
+                window.MyTreesViz.alignTipLabels = document.getElementById('toggle-align-tips').checked;
+            }
+            if (document.getElementById('toggle-guide-lines')) {
+                window.MyTreesViz.showGuideLines = document.getElementById('toggle-guide-lines').checked;
+            }
+            if (document.getElementById('toggle-italic-taxa')) {
+                window.MyTreesViz.italicTaxa = document.getElementById('toggle-italic-taxa').checked;
+            }
+            if (document.getElementById('toggle-clean-taxa')) {
+                window.MyTreesViz.cleanTaxaNames = document.getElementById('toggle-clean-taxa').checked;
+            }
+            if (document.getElementById('toggle-node-dots')) {
+                window.MyTreesViz.showNodeDots = document.getElementById('toggle-node-dots').checked;
+            }
+
             const svg = document.getElementById('tree-svg');
             if (svg) window.MyTreesViz.render(svg);
         }
 
+        function applyFigTreePresetUI() {
+            pushUndo();
+            window.MyTreesViz.applyFigTreePreset();
+
+            // Highlight cladogram button in toolbar
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            const rectCladBtn = document.getElementById('btn-layout-rect-clad');
+            if (rectCladBtn) rectCladBtn.classList.add('active');
+
+            // Sync controls to FigTree preset
+            if (document.getElementById('toggle-align-tips')) document.getElementById('toggle-align-tips').checked = true;
+            if (document.getElementById('toggle-guide-lines')) document.getElementById('toggle-guide-lines').checked = true;
+            if (document.getElementById('toggle-italic-taxa')) document.getElementById('toggle-italic-taxa').checked = true;
+            if (document.getElementById('toggle-clean-taxa')) document.getElementById('toggle-clean-taxa').checked = true;
+            if (document.getElementById('toggle-node-dots')) document.getElementById('toggle-node-dots').checked = false;
+            if (document.getElementById('taxa-font')) document.getElementById('taxa-font').value = "'Times New Roman', Times, serif";
+            if (document.getElementById('taxa-color')) document.getElementById('taxa-color').value = '#111111';
+            if (document.getElementById('toggle-bootstrap')) document.getElementById('toggle-bootstrap').checked = true;
+            if (document.getElementById('bootstrap-color')) document.getElementById('bootstrap-color').value = '#111111';
+            if (document.getElementById('bg-color')) document.getElementById('bg-color').value = '#ffffff';
+        }
+
         function changeTreeLayout(layoutMode, btn) {
             document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            if (btn) btn.classList.add('active');
             
             window.MyTreesViz.layout = layoutMode;
             
@@ -780,7 +1051,7 @@
                 strokeWidth: 2,
                 strokeDasharray: 'none'
             };
-            
+
             document.getElementById('branch-color-input').value = style.stroke.startsWith('#') ? style.stroke : '#0f4c64';
             document.getElementById('branch-width-input').value = style.strokeWidth;
             document.getElementById('branch-style-input').value = style.strokeDasharray;
@@ -791,6 +1062,10 @@
         }
 
         // ─── Asynchronous Core calculation pipeline ──────────────────────────
+        function resetApp() {
+            window.location.reload();
+        }
+
         async function buildPhylogeny() {
             const rawText = document.getElementById('raw-input').value.trim();
             if (!rawText) {
@@ -841,11 +1116,19 @@
 
                 if (serverActive) {
                     // PIPELINE A: Call Python Flask server backend
+                    const outgroupVal = document.getElementById('outgroup-input') ? document.getElementById('outgroup-input').value.trim() : '';
+                    const parsimonyIntensity = document.getElementById('parsimony-intensity') ? document.getElementById('parsimony-intensity').value : 'exhaustive';
+                    const parsimonyRearrange = document.getElementById('parsimony-rearrange') ? document.getElementById('parsimony-rearrange').value : 'tbr';
+                    const parsimonyReps = document.getElementById('parsimony-reps') ? document.getElementById('parsimony-reps').value : 'auto';
                     const payload = {
                         inputType: inputType,
                         method: method,
                         model: model,
-                        bootstrap: bootstrap
+                        bootstrap: bootstrap,
+                        outgroup: outgroupVal,
+                        parsimonyIntensity: parsimonyIntensity,
+                        parsimonyRearrange: parsimonyRearrange,
+                        parsimonyReps: parsimonyReps
                     };
                     if (inputType === 'alignment') {
                         payload.alignmentText = rawText;
@@ -873,11 +1156,10 @@
                     let treeObj;
 
                     if (inputType === 'alignment') {
-                        const isFASTA = rawText.startsWith('>');
-                        const seqs = isFASTA ? window.MyTreesEngine.parseFASTA(rawText) : window.MyTreesEngine.parsePHYLIPAlignment(rawText);
+                        let seqs = window.MyTreesEngine.parseAlignmentAuto(rawText);
                         
                         if (!seqs || Object.keys(seqs).length === 0) {
-                            throw new Error('Falha ao analisar alinhamento. Certifique-se de que os cabeçalhos estão formatados.');
+                            throw new Error('Falha ao analisar alinhamento ou matriz morfológica. Verifique o formato do arquivo.');
                         }
                         
                         const keys = Object.keys(seqs);
@@ -1003,6 +1285,7 @@
         // Fill HTML panels and display colored Heatmaps
         let lastBuildData = null;
         function updateUIElementsWithResults(data) {
+            window.currentStats = data.stats;
             lastBuildData = data;
             // Newick text
             document.getElementById('output-newick-text').value = data.newick;
@@ -1017,13 +1300,31 @@
 
             // Show/Hide optimization score cards
             const divParsimony = document.getElementById('div-parsimony');
+            const divConsistency = document.getElementById('div-consistency');
+            const divRetention = document.getElementById('div-retention');
             const divLikelihood = document.getElementById('div-likelihood');
+            const evalCard = document.getElementById('card-eval-scores');
             
+            let msgSpan = document.getElementById('eval-unavailable-msg');
+            if (msgSpan) msgSpan.remove();
+
             if (data.stats.parsimony_score !== undefined) {
                 divParsimony.style.display = 'block';
                 document.getElementById('stat-parsimony-score').textContent = data.stats.parsimony_score;
+                
+                if (data.stats.consistency_index !== undefined) {
+                    if (divConsistency) divConsistency.style.display = 'block';
+                    document.getElementById('stat-ci-score').textContent = data.stats.consistency_index;
+                } else if (divConsistency) divConsistency.style.display = 'none';
+                
+                if (data.stats.retention_index !== undefined) {
+                    if (divRetention) divRetention.style.display = 'block';
+                    document.getElementById('stat-ri-score').textContent = data.stats.retention_index;
+                } else if (divRetention) divRetention.style.display = 'none';
             } else {
                 divParsimony.style.display = 'none';
+                if (divConsistency) divConsistency.style.display = 'none';
+                if (divRetention) divRetention.style.display = 'none';
             }
 
             if (data.stats.log_likelihood !== undefined) {
@@ -1033,10 +1334,15 @@
                 divLikelihood.style.display = 'none';
             }
 
-            // Hide the optimization-scores card entirely when there is nothing to show
-            const evalCard = document.getElementById('card-eval-scores');
-            if (evalCard) evalCard.style.display =
-                (data.stats.parsimony_score !== undefined || data.stats.log_likelihood !== undefined) ? '' : 'none';
+            if (evalCard) {
+                evalCard.style.display = 'block';
+                if (data.stats.parsimony_score === undefined && data.stats.log_likelihood === undefined) {
+                    const body = evalCard.querySelector('.stat-card-body');
+                    if (body) {
+                        body.insertAdjacentHTML('beforeend', '<span id="eval-unavailable-msg" style="color: var(--text-muted); font-size: 11px; font-style: italic; display: block; margin-top: 5px;">Métricas indisponíveis. O cálculo requer as sequências de DNA originais, e não Matrizes de Distância.</span>');
+                    }
+                }
+            }
 
             // Fill Nucleotides Base frequencies
             const freqContainer = document.getElementById('base-freq-visualizer');
@@ -1073,6 +1379,21 @@
             if (!box) return;
             const tree = window.MyTreesViz.tree;
             const rows = [];
+
+            const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            // Collects the leaf (táxon) names contained in a clade, in tree order.
+            function cladeTaxa(node) {
+                const names = [];
+                (function c(x) {
+                    if (!x.children || !x.children.length) {
+                        if (x.name) names.push(x.name);
+                    } else {
+                        x.children.forEach(c);
+                    }
+                })(node);
+                return names;
+            }
+
             if (tree) {
                 (function walk(n) {
                     if (n.children && n.children.length) {
@@ -1080,9 +1401,7 @@
                             ? n.metadata.support
                             : (n.metadata.bootstrap !== undefined ? n.metadata.bootstrap : undefined));
                         if (sup !== undefined && sup !== null) {
-                            let leaves = 0;
-                            (function c(x) { if (!x.children.length) leaves++; else x.children.forEach(c); })(n);
-                            rows.push({ leaves: leaves, sup: Math.round(sup) });
+                            rows.push({ taxa: cladeTaxa(n), sup: Math.round(sup) });
                         }
                         n.children.forEach(walk);
                     }
@@ -1093,20 +1412,343 @@
                 return;
             }
             rows.sort((a, b) => b.sup - a.sup);
-            box.innerHTML = rows.map(r =>
-                '<div class="support-row"><span class="support-clade">Clado de ' + r.leaves + ' táxons</span>' +
-                '<div class="support-bar"><div style="width:' + r.sup + '%"></div></div>' +
-                '<span class="support-val">' + r.sup + '%</span></div>'
-            ).join('');
+            // Name each supported branch by the actual táxons it groups (the full
+            // membership is kept in the tooltip when the clade is large).
+            const MAX = 3;
+            box.innerHTML = rows.map(r => {
+                const full = r.taxa.join(', ');
+                let label;
+                if (r.taxa.length <= MAX) {
+                    label = r.taxa.map(esc).join(' + ');
+                } else {
+                    label = r.taxa.slice(0, MAX).map(esc).join(', ') + ' +' + (r.taxa.length - MAX) + ' táxons';
+                }
+                return '<div class="support-row"><span class="support-clade" title="' + esc(full) + '">' +
+                    '<b>(' + r.taxa.length + ')</b> ' + label + '</span>' +
+                    '<div class="support-bar"><div style="width:' + r.sup + '%"></div></div>' +
+                    '<span class="support-val">' + r.sup + '%</span></div>';
+            }).join('');
         }
 
-        function askAIInterpretation() {
-            const el = document.getElementById('ai-result');
-            if (el) el.textContent = 'A interpretação por IA ainda não está conectada. Em breve: uma leitura automática do suporte dos ramos, das distâncias e da topologia.';
+        let chatMessages = [];
+        
+        // Listen for Ctrl+Enter on chat input
+        document.addEventListener('DOMContentLoaded', () => {
+            const input = document.getElementById('chat-input-text');
+            if(input) {
+                input.addEventListener('keydown', (e) => {
+                    if (e.ctrlKey && e.key === 'Enter') {
+                        e.preventDefault();
+                        sendChatMessage();
+                    }
+                });
+            }
+        });
+
+        function appendChatBubble(role, content) {
+            const history = document.getElementById('chat-history');
+            if (!history) return;
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble ' + role;
+            
+            if (role === 'ai') {
+                const topBar = document.createElement('div');
+                topBar.style.display = 'flex';
+                topBar.style.justifyContent = 'flex-end';
+                topBar.style.marginBottom = '4px';
+                topBar.style.position = 'relative';
+                
+                const copyBtn = document.createElement('button');
+                copyBtn.title = 'copiar';
+                copyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+                copyBtn.style.background = 'transparent';
+                copyBtn.style.border = 'none';
+                copyBtn.style.color = 'var(--text-muted)';
+                copyBtn.style.cursor = 'pointer';
+                copyBtn.style.padding = '4px';
+                
+                copyBtn.onmouseenter = () => copyBtn.style.color = 'var(--text-primary)';
+                copyBtn.onmouseleave = () => copyBtn.style.color = 'var(--text-muted)';
+                
+                copyBtn.onclick = function() {
+                    const doCopyAnim = () => {
+                        const originalHtml = copyBtn.innerHTML;
+                        copyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b9e9e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+                        setTimeout(() => copyBtn.innerHTML = originalHtml, 2000);
+                        
+                        const floatMsg = document.createElement('span');
+                        floatMsg.textContent = 'Copiado!';
+                        floatMsg.style.position = 'absolute';
+                        floatMsg.style.right = '30px'; 
+                        floatMsg.style.top = '2px'; 
+                        floatMsg.style.fontSize = '12px';
+                        floatMsg.style.color = '#2b9e9e';
+                        floatMsg.style.fontWeight = 'bold';
+                        floatMsg.style.pointerEvents = 'none';
+                        floatMsg.style.zIndex = '9999';
+                        floatMsg.style.transition = 'all 1.2s ease-out';
+                        floatMsg.style.opacity = '1';
+                        floatMsg.style.transform = 'translateY(0)';
+                        
+                        topBar.appendChild(floatMsg);
+                        
+                        // Force reflow
+                        void floatMsg.offsetWidth;
+                        
+                        requestAnimationFrame(() => {
+                            requestAnimationFrame(() => {
+                                floatMsg.style.opacity = '0';
+                                floatMsg.style.transform = 'translateY(-20px)';
+                            });
+                        });
+                        
+                        setTimeout(() => {
+                            if (floatMsg.parentNode) floatMsg.parentNode.removeChild(floatMsg);
+                        }, 1200);
+                    };
+
+                    const fallbackCopy = () => {
+                        try {
+                            const textArea = document.createElement("textarea");
+                            textArea.value = content;
+                            textArea.style.position = "fixed";
+                            textArea.style.left = "-999999px";
+                            textArea.style.top = "-999999px";
+                            document.body.appendChild(textArea);
+                            textArea.focus();
+                            textArea.select();
+                            document.execCommand('copy');
+                            textArea.remove();
+                        } catch (e) {
+                            console.error('Erro na copia', e);
+                        }
+                    };
+
+                    if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(content).then(doCopyAnim).catch(() => {
+                            fallbackCopy();
+                            doCopyAnim();
+                        });
+                    } else {
+                        fallbackCopy();
+                        doCopyAnim();
+                    }
+                };
+                
+                const downloadBtn = document.createElement('button');
+                downloadBtn.title = 'Baixar em .txt';
+                downloadBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+                downloadBtn.style.background = 'transparent';
+                downloadBtn.style.border = 'none';
+                downloadBtn.style.color = 'var(--text-muted)';
+                downloadBtn.style.cursor = 'pointer';
+                downloadBtn.style.padding = '4px';
+                downloadBtn.style.marginLeft = '4px';
+                
+                downloadBtn.onmouseenter = () => downloadBtn.style.color = 'var(--text-primary)';
+                downloadBtn.onmouseleave = () => downloadBtn.style.color = 'var(--text-muted)';
+                
+                downloadBtn.onclick = function() {
+                    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'laudo_ia_mytrees.txt';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    
+                    const originalHtml = downloadBtn.innerHTML;
+                    downloadBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b9e9e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+                    setTimeout(() => downloadBtn.innerHTML = originalHtml, 2000);
+                };
+                
+                topBar.appendChild(downloadBtn);
+                topBar.appendChild(copyBtn);
+                
+                const contentDiv = document.createElement('div');
+                // Parse markdown
+                contentDiv.innerHTML = window.marked ? window.marked.parse(content) : content;
+                
+                bubble.appendChild(topBar);
+                bubble.appendChild(contentDiv);
+            } else {
+                bubble.textContent = content;
+            }
+            
+            history.appendChild(bubble);
+            history.scrollTop = history.scrollHeight;
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chat-input-text');
+            const text = input ? input.value.trim() : '';
+            if (!text) return;
+            
+            input.value = '';
+            appendChatBubble('user', text);
+            chatMessages.push({ role: 'user', content: text });
+            
+            await callAIAPI();
+        }
+
+        async function executePubMedSearch() {
+            const input = document.getElementById('pubmed-search-input');
+            const limitSelect = document.getElementById('pubmed-limit-select');
+            const resultsDiv = document.getElementById('pubmed-results');
+            const loading = document.getElementById('pubmed-loading');
+            
+            const text = input ? input.value.trim() : '';
+            if (!text) {
+                alert('Digite uma palavra-chave para buscar.');
+                return;
+            }
+            
+            const limit = limitSelect ? limitSelect.value : 10;
+            
+            loading.style.display = 'block';
+            resultsDiv.innerHTML = '';
+            
+            try {
+                const response = await fetch('/api/search_pubmed', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: text, limit: parseInt(limit, 10) })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Erro na requisição ao EuropePMC/PubMed');
+                }
+                
+                if (!data.papers || data.papers.length === 0) {
+                    resultsDiv.innerHTML = `<div style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhum artigo encontrado para "${text}". Tente termos mais abrangentes.</div>`;
+                } else {
+                    let html = '';
+                    const decodeHTML = (str) => {
+                        const txt = document.createElement("textarea");
+                        txt.innerHTML = str;
+                        return txt.value;
+                    };
+
+                    data.papers.forEach(p => {
+                        const title = decodeHTML(p.title);
+                        const abstract = decodeHTML(p.abstract).substring(0, 400);
+                        html += `
+                        <div style="background:rgba(255, 255, 255, 0.08); padding:15px; border-radius:8px; border:1px solid rgba(255, 255, 255, 0.3); display:flex; flex-direction:column; gap:8px;">
+                            <a href="${p.link}" target="_blank" style="font-weight:600; font-size:14px; color:#ffffff; text-decoration:none;">${title}</a>
+                            <div style="font-size:12px; color:rgba(255, 255, 255, 0.7); font-style:italic;">${p.authors}</div>
+                            <p style="font-size:13px; line-height:1.5; color:rgba(255, 255, 255, 0.9); margin:0;">${abstract}...</p>
+                            <a href="${p.link}" target="_blank" style="align-self:flex-start; font-size:12px; color:#81e6d9; text-decoration:underline; margin-top:5px;">Ler na íntegra ↗</a>
+                        </div>`;
+                    });
+                    resultsDiv.innerHTML = html;
+                }
+            } catch (err) {
+                resultsDiv.innerHTML = `<div style="text-align:center; padding:20px; color:#e74c3c;">❌ <strong>Erro:</strong> ${err.message}</div>`;
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        async function askGeminiInterpretation(isInitial = false) {
+            if (!window.MyTreesViz || !window.MyTreesViz.tree) {
+                alert('Por favor, construa uma árvore ou calcule uma matriz primeiro.');
+                return;
+            }
+            if (isInitial) {
+                appendChatBubble('user', "Faça uma análise aprofundada da árvore gerada e interprete as relações biológicas.");
+                chatMessages.push({ role: 'user', content: "Faça uma análise aprofundada da árvore gerada e interprete as relações biológicas." });
+            }
+            await callAIAPI();
+        }
+
+        async function callAIAPI() {
+            const btnAsk = document.getElementById('btn-ask-ia');
+            const btnSend = document.getElementById('btn-send-chat');
+            const loading = document.getElementById('gemini-loading');
+            const pubmedLoading = document.getElementById('pubmed-loading');
+            
+            if (btnAsk) btnAsk.disabled = true;
+            if (btnSend) btnSend.disabled = true;
+            if (loading) loading.style.display = 'block';
+            if (pubmedLoading) pubmedLoading.style.display = 'block';
+
+            try {
+                const response = await fetch('/api/ai_interpret', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        stats: currentStats || {},
+                        newick: (window.MyTreesViz && window.MyTreesViz.tree) ? window.MyTreesViz.tree.toNewick() + ';' : null,
+                        matrix: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.matrix : null,
+                        taxa: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.taxa : null,
+                        messages: chatMessages.slice(-4)
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Erro desconhecido ao processar IA');
+                }
+                
+                const aiText = data.result;
+                appendChatBubble('ai', aiText);
+                chatMessages.push({ role: 'assistant', content: aiText });
+                
+                // Inject recommended papers into the sidebar
+                const pubmedResultsDiv = document.getElementById('pubmed-results');
+                if (data.papers && data.papers.length > 0 && pubmedResultsDiv) {
+                    pubmedResultsDiv.innerHTML = '';
+                    data.papers.forEach(paper => {
+                        const card = document.createElement('div');
+                        card.style.background = 'var(--bg-secondary)';
+                        card.style.border = '1px solid var(--border-light)';
+                        card.style.borderRadius = '6px';
+                        card.style.padding = '12px';
+                        card.style.display = 'flex';
+                        card.style.flexDirection = 'column';
+                        card.style.gap = '8px';
+                        
+                        card.innerHTML = `
+                            <a href="${paper.link}" target="_blank" style="color: var(--accent-teal); font-weight: 600; font-size: 13px; text-decoration: none; line-height: 1.3;">${paper.title}</a>
+                            <div style="font-size: 11px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px;">
+                                <span><strong>Revista:</strong> ${paper.journal} ${paper.year ? '(' + paper.year + ')' : ''}</span>
+                                <span><strong>Autores:</strong> ${paper.authors.length > 50 ? paper.authors.substring(0, 50) + '...' : paper.authors}</span>
+                            </div>
+                            <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4; border-top: 1px solid var(--border-light); padding-top: 6px; margin-top: 2px;">
+                                ${paper.abstract}
+                            </div>
+                        `;
+                        pubmedResultsDiv.appendChild(card);
+                    });
+                } else if (pubmedResultsDiv) {
+                    pubmedResultsDiv.innerHTML = '<div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 12px; font-style: italic;">Nenhum artigo encontrado automaticamente para estes táxons.</div>';
+                }
+                
+            } catch (err) {
+                appendChatBubble('ai', "❌ Erro: " + err.message);
+                console.error("Erro da IA:", err);
+            } finally {
+                if (btnAsk) btnAsk.disabled = false;
+                if (btnSend) btnSend.disabled = false;
+                if (loading) loading.style.display = 'none';
+                if (pubmedLoading) pubmedLoading.style.display = 'none';
+            }
         }
 
         let currentMatrix = null;
         function renderDistanceHeatmap(taxa, matrix) {
+            const btnSync = document.getElementById('btn-sync-matrix');
+            if(btnSync) btnSync.style.display = 'none';
+            const btnEdit = document.getElementById('btn-edit-matrix');
+            if(btnEdit) btnEdit.style.display = 'inline-block';
+            const tb = document.getElementById('matrix-edit-toolbar');
+            if(tb) tb.style.display = 'none';
+            
             const container = document.getElementById('matrix-heatmap-grid');
             container.innerHTML = '';
 
@@ -1126,6 +1768,7 @@
 
             const table = document.createElement('table');
             table.className = 'matrix-table';
+            table.id = 'matrix-table';
 
             // Header row
             const trHeader = document.createElement('tr');
@@ -1281,9 +1924,7 @@
         // ─── Matriz tab: compute distance / character matrix from input ────────
         function matrizMsg(t) { const e = document.getElementById('matriz-msg'); if (e) e.textContent = t; }
         function parseMatrizSeqs(text) {
-            const seqs = text.trim().startsWith('>')
-                ? window.MyTreesEngine.parseFASTA(text)
-                : window.MyTreesEngine.parsePHYLIPAlignment(text);
+            const seqs = window.MyTreesEngine.parseAlignmentAuto(text);
             const clean = {};
             Object.keys(seqs || {}).forEach(k => { if (k.trim()) clean[k.trim()] = (seqs[k] || '').replace(/\s/g, '').toUpperCase(); });
             return clean;
@@ -1320,13 +1961,33 @@
             }
         }
         function renderCharacterMatrix(seqs) {
+            const btnSync = document.getElementById('btn-sync-matrix');
+            if(btnSync) btnSync.style.display = 'none';
+            const btnEdit = document.getElementById('btn-edit-matrix');
+            if(btnEdit) btnEdit.style.display = 'inline-block';
+            const tb = document.getElementById('matrix-edit-toolbar');
+            if(tb) tb.style.display = 'none';
+
             const container = document.getElementById('matrix-heatmap-grid');
             container.innerHTML = '';
             const taxa = Object.keys(seqs);
             const len = Math.max(0, ...taxa.map(t => seqs[t].length));
-            const colors = { A: 'rgba(43,158,158,0.25)', C: 'rgba(240,108,83,0.25)', G: 'rgba(15,76,100,0.20)', T: 'rgba(251,191,36,0.30)' };
+            const colors = {
+                // DNA bases
+                A: 'rgba(43,158,158,0.25)', C: 'rgba(240,108,83,0.25)',
+                G: 'rgba(15,76,100,0.20)', T: 'rgba(251,191,36,0.30)',
+                // Morphological states (0-9)
+                '0': 'rgba(100,200,200,0.12)', '1': 'rgba(43,158,158,0.30)',
+                '2': 'rgba(240,108,83,0.28)', '3': 'rgba(251,191,36,0.28)',
+                '4': 'rgba(130,80,220,0.25)', '5': 'rgba(80,180,80,0.25)',
+                '6': 'rgba(220,160,50,0.25)', '7': 'rgba(180,60,130,0.25)',
+                '8': 'rgba(60,140,200,0.25)', '9': 'rgba(200,100,60,0.25)',
+                // Missing data
+                '?': 'rgba(255,255,255,0.04)', '-': 'rgba(255,255,255,0.04)'
+            };
             const table = document.createElement('table');
             table.className = 'matrix-table char-matrix';
+            table.id = 'matrix-table';
             const head = document.createElement('tr');
             head.appendChild(document.createElement('th'));
             for (let j = 0; j < len; j++) { const th = document.createElement('th'); th.textContent = j + 1; head.appendChild(th); }
@@ -1338,12 +1999,73 @@
                     const td = document.createElement('td');
                     const ch = seqs[t][j] || '-';
                     td.textContent = ch;
-                    if (colors[ch]) td.style.backgroundColor = colors[ch];
+                    td.style.textTransform = 'uppercase';
+                    if (colors[ch.toUpperCase()]) td.style.backgroundColor = colors[ch.toUpperCase()];
+                    
+                    td.addEventListener('input', function() {
+                        const val = this.textContent.trim().toUpperCase();
+                        if(val.length > 1) {
+                            this.textContent = val.charAt(val.length-1);
+                            const range = document.createRange();
+                            const sel = window.getSelection();
+                            range.selectNodeContents(this);
+                            range.collapse(false);
+                            sel.removeAllRanges();
+                            sel.addRange(range);
+                        }
+                        const finalChar = this.textContent.toUpperCase();
+                        this.style.backgroundColor = colors[finalChar] || 'transparent';
+                    });
+                    
                     tr.appendChild(td);
                 }
                 table.appendChild(tr);
             });
             container.appendChild(table);
+        }
+
+        function syncMatrixAndRecalculate() {
+            const table = document.getElementById('matrix-table');
+            if (!table) return;
+            
+            let outputText = "";
+            const rows = table.querySelectorAll('tr');
+            
+            if (table.classList.contains('char-matrix')) {
+                for (let i = 1; i < rows.length; i++) {
+                    const cells = rows[i].querySelectorAll('td');
+                    if (cells.length === 0) continue;
+                    const taxon = cells[0].textContent.trim();
+                    let seq = "";
+                    for (let j = 1; j < cells.length; j++) {
+                        seq += cells[j].textContent.trim().toUpperCase() || '-';
+                    }
+                    outputText += `>${taxon}\n${seq}\n`;
+                }
+            } else {
+                // Matriz de distâncias -> formato PHYLIP
+                let taxaCount = rows.length - 1;
+                outputText = `    ${taxaCount}\n`;
+                for (let i = 1; i < rows.length; i++) {
+                    const cells = rows[i].querySelectorAll('td');
+                    if (cells.length === 0) continue;
+                    let taxon = cells[0].textContent.trim();
+                    let line = taxon.padEnd(15, ' ');
+                    for (let j = 1; j < cells.length; j++) {
+                        line += " " + parseFloat(cells[j].textContent || 0).toFixed(6);
+                    }
+                    outputText += line + "\n";
+                }
+            }
+            
+            const matrizInput = document.getElementById('matriz-input');
+            if (matrizInput) matrizInput.value = outputText;
+            
+            const rawInput = document.getElementById('raw-input');
+            if (rawInput) rawInput.value = outputText;
+            
+            matrizMsg("Sincronizando edições e recalculando árvore...");
+            buildPhylogeny();
         }
         (function () {
             const dz = document.getElementById('matriz-drop');
@@ -1439,7 +2161,7 @@
 
         // ─── View tabs (Workspace / Matriz / Estatisticas / Customizacao) ──────
         function switchView(view, btn) {
-            const views = ['workspace', 'matriz', 'estatisticas'];
+            const views = ['workspace', 'matriz', 'estatisticas', 'ia'];
             views.forEach(v => document.body.classList.remove('view-' + v));
             document.body.classList.add('view-' + view);
             document.querySelectorAll('.view-tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
@@ -1561,9 +2283,27 @@
             if (sx) { sx.value = V.widthScale; document.getElementById('val-scale-x').textContent = (+V.widthScale).toFixed(2); }
             if (sy) { sy.value = V.heightScale; document.getElementById('val-scale-y').textContent = (+V.heightScale).toFixed(2); }
             const bg = document.getElementById('bg-color'); if (bg && V.backgroundColor) bg.value = V.backgroundColor;
-            const tc = document.getElementById('taxa-color'); if (tc) tc.value = V.labelsConfig.taxaColor;
+            const tc = document.getElementById('taxa-color'); if (tc && V.labelsConfig.taxaColor) tc.value = V.labelsConfig.taxaColor;
             const tt = document.getElementById('toggle-taxa'); if (tt) tt.checked = V.labelsConfig.showTaxa;
             const tb = document.getElementById('toggle-bootstrap'); if (tb) tb.checked = V.labelsConfig.showBootstrap;
+            const fontSelect = document.getElementById('taxa-font'); if (fontSelect && V.labelsConfig.taxaFont) fontSelect.value = V.labelsConfig.taxaFont;
+            
+            const tat = document.getElementById('toggle-align-tips'); if (tat && V.alignTipLabels !== undefined) tat.checked = V.alignTipLabels;
+            const tgl = document.getElementById('toggle-guide-lines'); if (tgl && V.showGuideLines !== undefined) tgl.checked = V.showGuideLines;
+            const tit = document.getElementById('toggle-italic-taxa'); if (tit && V.italicTaxa !== undefined) tit.checked = V.italicTaxa;
+            const tct = document.getElementById('toggle-clean-taxa'); if (tct && V.cleanTaxaNames !== undefined) tct.checked = V.cleanTaxaNames;
+            const tnd = document.getElementById('toggle-node-dots'); if (tnd && V.showNodeDots !== undefined) tnd.checked = V.showNodeDots;
+
+            // Sync layout buttons
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            let activeBtnId = 'btn-layout-rect-clad';
+            if (V.layout === 'rectangular-phylogram') activeBtnId = 'btn-layout-rect-phy';
+            else if (V.layout === 'rectangular-cladogram') activeBtnId = 'btn-layout-rect-clad';
+            else if (V.layout === 'slanted-cladogram') activeBtnId = 'btn-layout-slanted-clad';
+            else if (V.layout === 'circular-phylogram') activeBtnId = 'btn-layout-circ-phy';
+            else if (V.layout === 'circular-cladogram') activeBtnId = 'btn-layout-circ-clad';
+            const activeBtn = document.getElementById(activeBtnId);
+            if (activeBtn) activeBtn.classList.add('active');
         }
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -1573,52 +2313,272 @@
                 undoLastChange();
             }
         });
+        let selectedMatrixIndex = -1;
 
+        function makeMatrixEditable() {
+            const cells = document.querySelectorAll('#matrix-heatmap-grid td, #matrix-heatmap-grid th');
+            if (cells.length === 0) return;
+            cells.forEach(c => {
+                c.setAttribute('contenteditable', 'true');
+                c.style.cursor = 'text';
+            });
+            
+            const table = document.getElementById('matrix-table');
+            if (table && !table.dataset.editableBound) {
+                table.dataset.editableBound = "true";
+                table.addEventListener('click', (e) => {
+                    if (e.target.tagName === 'TD' || e.target.tagName === 'TH') {
+                        selectedMatrixIndex = e.target.cellIndex;
+                        if (selectedMatrixIndex === 0) {
+                            selectedMatrixIndex = e.target.parentElement.rowIndex;
+                        }
+                        if (selectedMatrixIndex === 0) return; // Top-left corner clicked
+                        
+                        document.querySelectorAll('.matrix-selected').forEach(el => el.classList.remove('matrix-selected'));
+                        e.target.classList.add('matrix-selected'); // Apenas a célula clicada!
+                    }
+                });
+            }
+
+            const tb = document.getElementById('matrix-edit-toolbar');
+            if(tb) tb.style.display = 'flex';
+            
+            const btnSync = document.getElementById('btn-sync-matrix');
+            if(btnSync) btnSync.style.display = 'inline-block';
+            const btnEdit = document.getElementById('btn-edit-matrix');
+            if(btnEdit) btnEdit.style.display = 'none';
+        }
+
+        function createEmptyMatrix() {
+            const size = 3;
+            let html = '<table class="matrix-table" id="matrix-table"><tr><th>Táxon</th>';
+            for (let i=0; i<size; i++) html += `<th>Seq_${i+1}</th>`;
+            html += '</tr>';
+            for (let i=0; i<size; i++) {
+                html += `<tr><th class="matrix-row-label">Seq_${i+1}</th>`;
+                for (let j=0; j<size; j++) html += `<td>${i===j ? '0.000' : '0.000'}</td>`;
+                html += '</tr>';
+            }
+            html += '</table>';
+            document.getElementById('matrix-heatmap-grid').innerHTML = html;
+            makeMatrixEditable();
+        }
+
+        let matrixUndoStack = [];
+        let _lastMatrixFocusState = null;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            const grid = document.getElementById('matrix-heatmap-grid');
+            if (grid) {
+                grid.addEventListener('focusin', (e) => {
+                    if ((e.target.tagName === 'TD' || e.target.tagName === 'TH') && e.target.isContentEditable) {
+                        const table = document.getElementById('matrix-table');
+                        if (table) _lastMatrixFocusState = table.outerHTML;
+                    }
+                });
+                grid.addEventListener('input', (e) => {
+                    if (e.target.tagName === 'TD' || e.target.tagName === 'TH') {
+                        if (_lastMatrixFocusState) {
+                            matrixUndoStack.push(_lastMatrixFocusState);
+                            if (matrixUndoStack.length > 50) matrixUndoStack.shift();
+                            _lastMatrixFocusState = null;
+                        }
+                    }
+                });
+            }
+        });
+        
+        function pushMatrixUndo() {
+            const table = document.getElementById('matrix-table');
+            if (table) {
+                matrixUndoStack.push(table.outerHTML);
+                if (matrixUndoStack.length > 50) matrixUndoStack.shift();
+            }
+        }
+        
+        function popMatrixUndo() {
+            if (matrixUndoStack.length === 0) return;
+            const prevHtml = matrixUndoStack.pop();
+            const container = document.getElementById('matrix-heatmap-grid');
+            if (container) {
+                container.innerHTML = prevHtml;
+                makeMatrixEditable();
+            }
+        }
+
+        function addMatrixTaxon() {
+            pushMatrixUndo();
+            const table = document.getElementById('matrix-table');
+            if(!table) return;
+            const rows = Array.from(table.querySelectorAll('tr'));
+            if(rows.length === 0) return;
+            
+            let insertIdx = rows.length;
+            if (selectedMatrixIndex > 0 && selectedMatrixIndex < rows.length) {
+                insertIdx = selectedMatrixIndex + 1;
+            }
+            
+            const th = document.createElement('th');
+            th.textContent = `Novo_Táxon`;
+            th.setAttribute('contenteditable', 'true');
+            rows[0].insertBefore(th, rows[0].children[insertIdx] || null);
+            
+            for(let i=1; i<rows.length; i++) {
+                const td = document.createElement('td');
+                td.textContent = '0.000';
+                td.setAttribute('contenteditable', 'true');
+                rows[i].insertBefore(td, rows[i].children[insertIdx] || null);
+            }
+            
+            const newRow = document.createElement('tr');
+            const rowHeader = document.createElement('td'); // Fixed: use td instead of th for row label
+            rowHeader.className = 'matrix-row-label';
+            rowHeader.textContent = `Novo_Táxon`;
+            rowHeader.setAttribute('contenteditable', 'true');
+            newRow.appendChild(rowHeader);
+            
+            const newColCount = rows[0].children.length;
+            for(let i=1; i<newColCount; i++) {
+                const td = document.createElement('td');
+                td.textContent = '0.000';
+                td.setAttribute('contenteditable', 'true');
+                newRow.appendChild(td);
+            }
+            
+            if (insertIdx < rows.length) {
+                rows[insertIdx].parentElement.insertBefore(newRow, rows[insertIdx]);
+            } else {
+                rows[0].parentElement.appendChild(newRow);
+            }
+            makeMatrixEditable(); // Re-bind cells
+        }
+
+        function removeMatrixTaxon() {
+            pushMatrixUndo();
+            const table = document.getElementById('matrix-table');
+            if(!table) return;
+            const rows = Array.from(table.querySelectorAll('tr'));
+            if(rows.length <= 3) return; 
+            
+            let removeIdx = rows.length - 1;
+            if (selectedMatrixIndex > 0 && selectedMatrixIndex < rows.length) {
+                removeIdx = selectedMatrixIndex;
+            }
+            
+            rows[removeIdx].remove(); // Safely remove directly from DOM
+            
+            const remainingRows = table.querySelectorAll('tr');
+            remainingRows.forEach(r => {
+                if (r.children[removeIdx]) r.children[removeIdx].remove();
+            });
+            
+            selectedMatrixIndex = -1;
+            document.querySelectorAll('.matrix-selected').forEach(el => el.classList.remove('matrix-selected'));
+        }
+
+        function zoomTree(amount) {
+            const sx = document.getElementById('scale-x');
+            const sy = document.getElementById('scale-y');
+            if(sx && sy) {
+                let nvX = parseFloat(sx.value) + amount;
+                let nvY = parseFloat(sy.value) + amount;
+                sx.value = Math.max(0.1, Math.min(5.0, nvX));
+                sy.value = Math.max(0.1, Math.min(5.0, nvY));
+                updateScales();
+            }
+        }
+        
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const iconPath = document.querySelector('#icon-moon path');
+            if (isDark) {
+                document.documentElement.removeAttribute('data-theme');
+                localStorage.setItem('mytrees_theme', 'light');
+                if (iconPath) iconPath.setAttribute('d', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'); // Moon
+            } else {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                localStorage.setItem('mytrees_theme', 'dark');
+                if (iconPath) iconPath.setAttribute('d', 'M12 3v2m0 14v2m9-9h-2M5 12H3m14.48-6.48l-1.42 1.42M6.94 17.06l-1.42 1.42m12.96 0l-1.42-1.42M6.94 6.94L5.52 5.52M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'); // Sun
+            }
+        }
     </script>
 
     <!-- ─── Full-screen Matriz view ─────────────────────────────────────────── -->
-    <section class="fullscreen-view" id="view-matriz">
-        <div class="fullscreen-inner matriz-wide">
-            <div class="view-head">
-                <h2 class="view-title">Matriz</h2>
-                <div class="export-btn-row">
-                    <span class="export-label">Exportar:</span>
-                    <button class="btn btn-secondary btn-sm" onclick="exportMatrix('csv')">CSV</button>
-                    <button class="btn btn-secondary btn-sm" onclick="exportMatrix('phylip')">PHYLIP</button>
-                    <button class="btn btn-secondary btn-sm" onclick="exportMatrix('nexus')">NEXUS</button>
-                </div>
-            </div>
-            <div class="matriz-layout">
-                <div class="matriz-input card">
-                    <h3 class="matriz-sub">Entrada de dados</h3>
-                    <div class="file-drag-zone" id="matriz-drop">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                        <span>Solte FASTA / PHYLIP / CSV</span>
-                        <input type="file" id="matriz-file" style="display:none" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt">
+    <section class="fullscreen-view" id="view-matriz" style="padding: 0; overflow: hidden;">
+        <div style="display: grid; grid-template-columns: 320px 1fr; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 56px); width: 100%;">
+            <!-- Sidebar Controls (Same structure as Workspace) -->
+            <section class="sidebar" style="border-right: 1px solid var(--border-light);">
+                <div class="accordion-section active">
+                    <button class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>Entrada de Dados</span>
+                        <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="accordion-content">
+                        <div class="file-drag-zone" id="matriz-drop">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                            <span>Solte FASTA / PHYLIP / CSV</span>
+                            <input type="file" id="matriz-file" style="display:none" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt,.nex,.nexus,.tnt">
+                        </div>
+                        <div class="form-group">
+                            <textarea id="matriz-input" placeholder="Cole sequências (FASTA/PHYLIP) para calcular as distâncias, ou cole uma matriz pronta (CSV/PHYLIP)." style="min-height: 120px; font-family: monospace; font-size: 11px;"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="matriz-model">Modelo de distância</label>
+                            <select id="matriz-model">
+                                <optgroup label="─── Dados Morfológicos / Discretos ───">
+                                    <option value="none">Hamming (Morfológico) — sem modelo molecular</option>
+                                </optgroup>
+                                <optgroup label="─── Dados Moleculares (DNA/RNA) ───">
+                                    <option value="JC69">Jukes-Cantor (JC69)</option>
+                                    <option value="K2P" selected>Kimura 2-Parâmetros (K2P)</option>
+                                    <option value="F84">Felsenstein 1984 (F84)</option>
+                                    <option value="LogDet">LogDet / Paralinear</option>
+                                    <option value="p-distance">p-distância</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" style="margin-bottom: 8px; width: 100%;" onclick="computeMatrixView('distance')">Matriz de distância</button>
+                        <button class="btn btn-secondary" style="margin-bottom: 12px; width: 100%;" onclick="computeMatrixView('character')">Matriz de caracteres</button>
+                        
+                        <div style="display: flex; gap: 8px; flex-direction: column; padding-top: 12px; border-top: 1px solid var(--border-light);">
+                            <button class="btn btn-secondary" onclick="createEmptyMatrix()">Criar matriz vazia</button>
+                        </div>
+                        <span class="input-helper" id="matriz-msg" style="margin-top: 12px; display: block;">A matriz da última árvore construída também aparece aqui.</span>
                     </div>
-                    <textarea id="matriz-input" placeholder="Cole sequências (FASTA/PHYLIP) para calcular as distâncias, ou cole uma matriz pronta (CSV/PHYLIP)."></textarea>
-                    <div class="form-group">
-                        <label for="matriz-model">Modelo de distância (para sequências)</label>
-                        <select id="matriz-model">
-                            <option value="JC69">Jukes-Cantor (JC69)</option>
-                            <option value="K2P" selected>Kimura 2-Parâmetros (K2P)</option>
-                            <option value="F84">Felsenstein 1984 (F84)</option>
-                            <option value="LogDet">LogDet / Paralinear</option>
-                            <option value="p-distance">p-distância</option>
-                        </select>
-                    </div>
-                    <button class="btn btn-primary btn-sm" onclick="computeMatrixView('distance')">Calcular matriz de distâncias</button>
-                    <button class="btn btn-secondary btn-sm" onclick="computeMatrixView('character')">Ver matriz de caracteres</button>
-                    <span class="input-helper" id="matriz-msg">A matriz da última árvore construída também aparece aqui.</span>
                 </div>
-                <div class="matriz-output">
-                    <div class="heatmap-container" id="matrix-heatmap-grid">
-                        <span class="muted-note">Cole ou suba dados e clique em “Calcular matriz”.</span>
+            </section>
+
+            <!-- Main Viewport for Matrix -->
+            <section class="viewport-container" style="padding: 24px; overflow: auto; background: var(--bg-primary);">
+                <div class="view-head" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+                    <h2 class="view-title" style="margin: 0;">Matriz</h2>
+                    <div style="display: flex; gap: 15px; align-items: center;">
+                        <button id="btn-edit-matrix" class="btn btn-secondary btn-sm" style="display: none; padding: 6px 12px;" onclick="makeMatrixEditable()">✏️ Editar Matriz</button>
+                        <button id="btn-sync-matrix" class="btn btn-primary btn-sm" style="display: none; padding: 6px 12px;" onclick="syncMatrixAndRecalculate()">Salvar e Recalcular</button>
+                        <div class="export-btn-row" style="margin-top: 0;">
+                            <span class="export-label">Exportar:</span>
+                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('csv')">CSV</button>
+                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('phylip')">PHYLIP</button>
+                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('nexus')">NEXUS</button>
+                        </div>
                     </div>
                 </div>
-            </div>
+                <style>
+                    .matrix-selected { background-color: rgba(43, 158, 158, 0.2) !important; outline: 1px solid var(--accent-teal); }
+                </style>
+                <div id="matrix-edit-toolbar" style="display: none; gap: 8px; margin-bottom: 12px; justify-content: flex-start;">
+                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="addMatrixTaxon()">➕ Adicionar Táxon</button>
+                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="removeMatrixTaxon()">➖ Remover Táxon</button>
+                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="popMatrixUndo()">↩️ Desfazer</button>
+                </div>
+                <div class="matrix-editor-container" style="max-height: calc(100vh - 120px); max-width: 100%; overflow: auto; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-secondary);">
+                    <div class="heatmap-container" id="matrix-heatmap-grid" style="padding: 16px; border: none; box-shadow: none;">
+                        <span class="muted-note">Cole ou suba dados e clique em "Calcular matriz".</span>
+                    </div>
+                </div>
+            </section>
         </div>
     </section>
 
@@ -1653,6 +2613,8 @@
                     <label>Pontuações de Otimização</label>
                     <div class="stat-card-body">
                         <div id="div-parsimony">Parsimônia (Fitch): <span class="highlight" id="stat-parsimony-score">-</span></div>
+                        <div id="div-consistency">Índice de Consistência (CI): <span class="highlight" id="stat-ci-score">-</span></div>
+                        <div id="div-retention">Índice de Retenção (RI): <span class="highlight" id="stat-ri-score">-</span></div>
                         <div id="div-likelihood">Verossimilhança (LogL): <span class="highlight" id="stat-likelihood-score">-</span></div>
                     </div>
                 </div>
@@ -1673,6 +2635,79 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </section>
+
+    <!-- ─── Full-screen IA view ───────────────────────────────────────────── -->
+    <section class="fullscreen-view" id="view-ia" style="padding: 0; overflow: hidden;">
+        <div style="display: grid; grid-template-columns: 320px 1fr; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 56px); width: 100%;">
+            
+            <!-- Sidebar Controls (PubMed) -->
+            <section class="sidebar" style="border-right: 1px solid var(--border-light); display: flex; flex-direction: column;">
+                <style>
+                    .flex-accordion.active { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+                    .flex-accordion:not(.active) { flex: 0; display: block; }
+                    .flex-accordion .accordion-content { flex: 1; overflow: hidden; }
+                </style>
+                <div class="accordion-section active flex-accordion">
+                    <button class="accordion-header" onclick="toggleAccordion(this)" style="flex-shrink: 0;">
+                        <span>Bibliografia Sugerida</span>
+                        <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="accordion-content" style="padding-bottom: 10px;">
+                        <p style="font-size: 13px; margin-bottom: 15px;" class="input-helper">Artigos do EuropePMC encontrados pela Inteligência Artificial.</p>
+                        <div id="pubmed-loading" style="display:none; text-align: center; color: var(--text-muted); margin-bottom: 15px; font-weight: 500; flex-shrink: 0;">Analisando dados e buscando literatura...</div>
+                        <div id="pubmed-results" style="display: flex; flex-direction: column; gap: 15px; overflow-y: auto; flex-grow: 1; padding-right: 5px;">
+                            <div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 12px; font-style: italic;">
+                                Clique em "Analisar Resultados" no chat para ver os artigos científicos sugeridos.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-section active" style="flex-shrink: 0; border-top: 1px solid var(--border-light);">
+                    <button class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>Busca Manual</span>
+                        <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="accordion-content" style="padding: 10px 20px 20px 20px;">
+                        <div class="form-group" style="padding-top: 5px; margin: 0;">
+                            <input type="text" id="pubmed-search-input" placeholder="Termos específicos..." onkeypress="if(event.key === 'Enter') executePubMedSearch()" style="width: 100%; margin-bottom: 10px;">
+                            <div style="display: flex; gap: 10px;">
+                                <select id="pubmed-limit-select" style="flex: 1;">
+                                    <option value="5">5</option>
+                                    <option value="10" selected>10</option>
+                                    <option value="20">20</option>
+                                    <option value="50">50</option>
+                                </select>
+                                <button class="btn btn-primary" style="flex: 1;" onclick="executePubMedSearch()">Buscar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Main Viewport for IA Chat -->
+            <section class="viewport-container" style="padding: 24px; overflow: hidden; background: var(--bg-primary); display: flex; flex-direction: column;">
+                <div class="view-head" style="margin-bottom: 16px; flex-shrink: 0;">
+                    <h2 class="view-title" style="margin: 0;">Inteligência Artificial Interativa</h2>
+                </div>
+                
+                <div class="chat-container" style="flex-grow: 1; height: 100%; max-width: none;">
+                    <div class="chat-history" id="chat-history">
+                        <div class="chat-bubble ai">
+                            <strong>Llama-3 Biologist:</strong> Olá! Clique no botão abaixo para eu gerar uma interpretação completa da sua filogenia, ou digite uma pergunta específica na caixa de texto.
+                        </div>
+                    </div>
+                    <div id="gemini-loading" style="display:none; color: var(--accent-teal); font-weight: bold; margin-bottom: 10px;">A IA está pensando... isso pode levar alguns segundos.</div>
+                    <div class="chat-input-area">
+                        <button class="btn btn-primary" onclick="askGeminiInterpretation(true)" id="btn-ask-ia" style="height: auto; padding: 10px 15px; font-size: 13px;">Analisar Resultados</button>
+                        <textarea id="chat-input-text" placeholder="Faça uma pergunta sobre a evolução, topologia ou agrupamento de espécies... (Pressione Ctrl+Enter para enviar)"></textarea>
+                        <button class="btn btn-primary" onclick="sendChatMessage()" id="btn-send-chat" style="height: auto; padding: 10px 15px; font-size: 13px;">Enviar</button>
+                    </div>
+                </div>
+            </section>
+
         </div>
     </section>
 

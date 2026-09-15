@@ -18,7 +18,7 @@ auth_bp = Blueprint('auth', __name__)
 login_manager = LoginManager()
 
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-USERNAME_RE = re.compile(r'^[A-Za-z0-9_.-]{3,32}$')
+USERNAME_RE = re.compile(r'^.{1,100}$')
 MIN_PASSWORD_LEN = 8
 
 
@@ -43,7 +43,7 @@ def register():
     password = data.get('password') or ''
 
     if not USERNAME_RE.match(username):
-        return jsonify({'error': 'Usuário deve ter 3-32 caracteres (letras, números, . _ -).'}), 400
+        return jsonify({'error': 'O nome de usuário não pode estar vazio.'}), 400
     if not EMAIL_RE.match(email):
         return jsonify({'error': 'E-mail inválido.'}), 400
     if len(password) < MIN_PASSWORD_LEN:
