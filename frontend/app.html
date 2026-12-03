@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MyTrees — Análise & Edição Filogenética</title>
+    <title>MyTrees | Análise & Edição Filogenética</title>
     <!-- Served at /app: resolve relative asset URLs against the site root -->
     <base href="/">
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Poppins:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
     
     <!-- Custom Style Sheet -->
     <link rel="stylesheet" href="styles.css">
@@ -172,6 +172,7 @@
                                 <option value="JC69">Jukes-Cantor (JC69)</option>
                                 <option value="K2P">Kimura 2-Parâmetros (K2P)</option>
                                 <option value="F84">Felsenstein 1984 (F84)</option>
+                                <option value="TN93">Tamura-Nei 1993 (TN93)</option>
                                 <option value="LogDet">LogDet / Distância Paralinear</option>
                                 <option value="p-distance">p-distância (Proporção Pura)</option>
                             </optgroup>
@@ -184,26 +185,37 @@
                         <label for="reconstruct-method">Método de Reconstrução</label>
                         <select id="reconstruct-method">
                             <option value="NJ" selected>Neighbor Joining (NJ) - Agrupamento Livre</option>
+                            <option value="BIONJ">BIONJ (NJ com variâncias, Gascuel 1997)</option>
                             <option value="UPGMA">UPGMA (Agrupamento Ultramétrico)</option>
                             <option value="WPGMA">WPGMA (Ultramétrico Ponderado)</option>
-                            <option value="FM">Fitch-Margoliash (Mínimos Quadrados)</option>
-                            <option value="ME">Evolução Mínima (ME)</option>
+                            <option value="FM">Fitch-Margoliash (Mínimos Quadrados + NNI)</option>
+                            <option value="ME">Evolução Mínima Balanceada (ME + NNI)</option>
                             <option value="MP">Máxima Parsimônia (Heurística Fitch)</option>
-                            <option value="ML">Máxima Verossimilhança (Likelihood JC69)</option>
+                            <option value="ML">Máxima Verossimilhança (ML + busca NNI)</option>
                         </select>
-                        <span class="input-helper">ML otimiza comprimentos de ramos por otimização heurística.</span>
+                        <span class="input-helper" id="method-helper"></span>
+                    </div>
+
+                    <!-- Opções da Máxima Verossimilhança -->
+                    <div class="form-group" id="group-ml-options" style="display: none;">
+                        <label for="ml-rate-het">Variação de taxa entre sítios (ML)</label>
+                        <select id="ml-rate-het">
+                            <option value="0" selected>Taxa única para todos os sítios (mais rápido)</option>
+                            <option value="1">Gama discreta, 4 categorias (+G4)</option>
+                        </select>
+                        <span class="input-helper">+G4 (Yang 1994) estima o parâmetro α da gama, como o IQ-TREE e o RAxML. Quase sempre melhora o ajuste; deixa a análise cerca de 4 vezes mais lenta.</span>
                     </div>
 
                     <!-- Parsimony Search Options -->
                     <div class="form-group" id="group-parsimony-options" style="display: none;">
                         <label for="parsimony-intensity">Intensidade da Busca (Máxima Parsimônia)</label>
                         <select id="parsimony-intensity">
-                            <option value="normal">Normal (Heurística Rápida - 15 Wagner + 40 ciclos Ratchet)</option>
-                            <option value="deep">Busca Profunda (3 réplicas + 80 ciclos Ratchet)</option>
-                            <option value="exhaustive" selected>Força Bruta / Máximo TNT (5 réplicas + 120 ciclos Ratchet - Recomendado para cravar 114 passos)</option>
-                            <option value="ultra">Ultra TNT Exaustivo (10 réplicas + 200 ciclos Ratchet - Varredura Global Máxima)</option>
+                            <option value="normal">Normal (1 réplica, 15 Wagner, até 40 ciclos de ratchet)</option>
+                            <option value="deep" selected>Busca Profunda (3 réplicas, até 80 ciclos de ratchet)</option>
+                            <option value="exhaustive">Força Bruta (5 réplicas, até 120 ciclos de ratchet)</option>
+                            <option value="ultra">Ultra (10 réplicas, até 200 ciclos de ratchet)</option>
                         </select>
-                        <span class="input-helper">Explora múltiplos pontos de partida e perturbações de peso (Ratchet de Nixon) para escapar de mínimos locais e encontrar a árvore mais curta absoluta.</span>
+                        <span class="input-helper">Árvores de Wagner + rearranjo SPR/TBR + ratchet de Nixon. Cada réplica para quando o ratchet deixa de achar árvores mais curtas. Ramos de comprimento zero são colapsados, como no TNT. Com 42 táxons: cerca de 5 s (Normal) a 1 min (Ultra).</span>
 
                         <div style="margin-top: 10px;">
                             <label for="parsimony-rearrange">Rearranjo de Ramos (Branch Swapping)</label>
@@ -233,14 +245,19 @@
                             <option value="500">500 réplicas</option>
                             <option value="1000">1000 réplicas</option>
                         </select>
-                        <span class="input-helper">Suporte estatístico dos ramos (apenas métodos de distância: NJ/UPGMA/WPGMA/FM/ME, requer servidor).</span>
+                        <span class="input-helper" id="bootstrap-helper">Suporte dos ramos: cada réplica é analisada com o mesmo método da árvore. Requer servidor. Na parcimônia, 100 réplicas levam cerca de 2 min com 42 táxons.</span>
                     </div>
 
                     <!-- Outgroup selection -->
                     <div class="form-group" id="group-outgroup">
                         <label for="outgroup-input">Linhagem Basal (Outgroup)</label>
-                        <input type="text" id="outgroup-input" placeholder="Opcional: Nome(s) da(s) espécie(s), separados por vírgula" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border-light); background: var(--bg-primary); color: var(--text-primary); font-family: inherit;">
-                        <span class="input-helper">Define matematicamente a raiz da árvore e orienta a Inteligência Artificial.</span>
+                        <input type="text" id="outgroup-input" list="outgroup-options" autocomplete="off" spellcheck="false"
+                               placeholder="Opcional: nome do táxon"
+                               title="Nome(s) do(s) táxon(s) exatamente como nos dados, separados por vírgula"
+                               style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border-light); background: var(--bg-primary); color: var(--text-primary); font-family: inherit;">
+                        <datalist id="outgroup-options"></datalist>
+                        <div class="outgroup-status" id="outgroup-status" aria-live="polite"></div>
+                        <span class="input-helper">Use os nomes exatamente como aparecem nos dados (comece a digitar para ver a lista). Vários táxons: separe por vírgula. Um táxon: a raiz fica no ramo dele, como no TNT. Vários: a raiz separa esse grupo do resto da árvore. Requer o servidor ligado.</span>
                     </div>
 
                     <button class="btn btn-primary" id="build-btn" onclick="buildPhylogeny()">
@@ -384,8 +401,22 @@
                             <label>Cor de Fundo</label>
                             <input type="color" id="bg-color" value="#ffffff" oninput="setBackgroundColor(this.value)" class="color-input-block">
                         </div>
+                        <div class="form-group">
+                            <label>Cor dos Ramos</label>
+                            <input type="color" id="all-branch-color" value="#111111" oninput="updateGlobalBranchStyle()" class="color-input-block">
+                        </div>
                     </div>
-                    <span class="input-helper">O fundo é incluído na imagem SVG exportada.</span>
+                    <div class="form-row label-config-row">
+                        <div class="form-group">
+                            <label>Espessura dos Ramos</label>
+                            <input type="number" id="all-branch-width" min="0.5" max="8" step="0.1" value="1.6" oninput="updateGlobalBranchStyle()">
+                        </div>
+                        <div class="form-group">
+                            <label>Tronco da Raiz (px)</label>
+                            <input type="number" id="root-stem" min="0" max="120" step="5" value="20" oninput="updateGlobalBranchStyle()">
+                        </div>
+                    </div>
+                    <span class="input-helper">O fundo é incluído na imagem exportada. Ramos estilizados individualmente mantêm o próprio estilo.</span>
                     <button class="btn btn-secondary btn-sm btn-fit" style="margin-top: 12px;" onclick="resetCustomization()">Restaurar estilo padrão</button>
                 </div>
             </div>
@@ -410,15 +441,19 @@
                                 <select id="taxa-font" oninput="updateLabelConfig()">
                                     <option value="'Times New Roman', Times, serif">Times New Roman</option>
                                     <option value="Georgia, serif">Georgia</option>
-                                    <option value="Inter">Inter (Sans)</option>
+                                    <option value="'IBM Plex Sans', sans-serif">Plex Sans</option>
                                     <option value="'IBM Plex Mono', monospace">Plex Mono</option>
-                                    <option value="Arial">Arial</option>
+                                    <option value="Arial, Helvetica, sans-serif">Arial</option>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label>Cor</label>
                                 <input type="color" id="taxa-color" value="#111111" oninput="updateLabelConfig()" class="color-input-block">
                             </div>
+                        </div>
+                        <div class="form-group" style="margin-top: 8px;">
+                            <label>Tamanho dos nomes</label>
+                            <input type="number" id="taxa-size" value="12" min="6" max="32" step="1" oninput="updateLabelConfig()" class="input-compact">
                         </div>
                         <div class="style-grid-row" style="margin-top: 8px;">
                             <label style="font-size: 11px;">Alinhar Rótulos à Direita</label>
@@ -491,18 +526,29 @@
                     
                     <!-- Actions section -->
                     <div class="stylist-section">
-                        <span class="stylist-section-title" style="display:block; margin-bottom:8px;">Ações Científicas</span>
+                        <span class="stylist-section-title" style="display:block; margin-bottom:8px;">Seleção</span>
+                        <div class="selection-info" id="selection-info">Nada selecionado. <span>Clique em um ramo, num nome ou num triângulo.</span></div>
                         <div class="style-grid-row stylist-actions-wrap">
-                            <button class="stylist-action-btn" onclick="triggerRotate()" title="Inverter ordem dos nós filhos">
+                            <button class="stylist-action-btn" id="btn-rotate-node" onclick="triggerRotate()" title="Inverter a ordem dos filhos deste nó" disabled>
                                 Inverter Ramo
                             </button>
-                            <button class="stylist-action-btn" onclick="triggerCollapse()" title="Colapsar clado sob forma triangular">
+                            <button class="stylist-action-btn" id="btn-collapse-clade" onclick="triggerCollapse()" title="Colapsar o clado em um triângulo (ou expandir)" disabled>
                                 Colapsar Clado
                             </button>
-                            <button class="stylist-action-btn" id="btn-reroot-branch" onclick="triggerReroot()" title="Reenraizar árvore na base deste ramo">
+                            <button class="stylist-action-btn" id="btn-reroot-branch" onclick="triggerReroot()" title="Reenraizar a árvore no meio deste ramo" disabled>
                                 Reenraizar
                             </button>
                         </div>
+                        <span class="stylist-section-title" style="display:block; margin: 14px 0 8px;">Árvore inteira</span>
+                        <div class="style-grid-row stylist-actions-wrap">
+                            <button class="stylist-action-btn" onclick="triggerMidpointRoot()" title="Enraizar no ponto médio do maior caminho entre dois táxons">
+                                Ponto Médio
+                            </button>
+                            <button class="stylist-action-btn" onclick="triggerLadderize()" title="Ordenar os nós por tamanho do clado (clique de novo para inverter)">
+                                Ordenar Nós
+                            </button>
+                        </div>
+                        <div class="tree-action-hint" id="tree-action-hint" role="status" aria-live="polite"></div>
                     </div>
 
                     <!-- Aesthetics Stroke styling section -->
@@ -512,13 +558,13 @@
                         <div class="style-grid-row">
                             <label>Cor do Traço</label>
                             <div class="color-picker-wrapper">
-                                <input type="color" id="branch-color-input" onchange="updateSelectedBranchStyle()">
+                                <input type="color" id="branch-color-input" value="#111111" oninput="updateSelectedBranchStyle()">
                             </div>
                         </div>
 
                         <div class="style-grid-row" style="margin-top: 8px;">
                             <label>Espessura</label>
-                            <input type="number" id="branch-width-input" min="1" max="10" step="0.5" value="2" onchange="updateSelectedBranchStyle()" class="input-compact">
+                            <input type="number" id="branch-width-input" min="0.5" max="10" step="0.5" value="1.6" oninput="updateSelectedBranchStyle()" class="input-compact">
                         </div>
 
                         <div class="style-grid-row" style="margin-top: 8px;">
@@ -568,7 +614,7 @@
                         <label>Barra de escala</label>
                         <input type="checkbox" id="toggle-scalebar" oninput="updateScaleBar()">
                     </div>
-                    <span class="input-helper">A barra de escala aparece em filogramas (topologia retangular) e entra no export.</span>
+                    <span class="input-helper">A barra de escala aparece nos filogramas (retangular e circular) e entra na imagem exportada.</span>
                 </div>
             </div>
 
@@ -610,8 +656,8 @@
     </div>
 
     <!-- Load Local Modules and Orchestration Script -->
-    <script src="mytrees.js"></script>
-    <script src="visualization.js?v=2.2"></script>
+    <script src="mytrees.js?v=3.1"></script>
+    <script src="visualization.js?v=3.1"></script>
     <script src="auth.js"></script>
     
     <!-- ─── Core Orchestrator Script ──────────────────────────────────────── -->
@@ -629,6 +675,7 @@
             } catch (e) {
                 serverActive = false;
             }
+            if (typeof scheduleOutgroupCheck === 'function') scheduleOutgroupCheck();
         }
 
         // Accordion collapsible trigger
@@ -647,10 +694,17 @@
                 'JC69': 'Modelo com taxa de substituição única. Assume frequências iguais de bases (A=C=G=T=25%).',
                 'K2P':  'Diferencia transições (A↔G, C↔T) de transversões. Modelo mais utilizado.',
                 'F84':  'Modelo com frequências empíricas de bases e parâmetro de transição/transversão.',
+                'TN93': 'Frequências empíricas e duas taxas de transição (A↔G e C↔T) diferentes. Generaliza K2P, F84 e HKY.',
                 'LogDet': 'Distância paralinear não-paramétrica. Robusto contra variação composicional.',
                 'p-distance': 'Proporção bruta de sítios diferentes. Sem correção para substituições múltiplas.'
             };
-            helper.innerHTML = texts[model] || '';
+            const method = document.getElementById('reconstruct-method');
+            let extra = '';
+            if (method && method.value === 'ML') {
+                const mlName = { none: 'JC69', 'p-distance': 'JC69', JC69: 'JC69', K2P: 'K2P', F84: 'F84', TN93: 'TN93', LogDet: 'GTR' }[model] || 'JC69';
+                extra = ` <b>Na ML:</b> DNA usa o modelo ${mlName}${model === 'LogDet' ? ' (o mais geral, com 6 taxas)' : ''}; matrizes morfológicas usam Mk/Mkv automaticamente.`;
+            }
+            helper.innerHTML = (texts[model] || '') + extra;
         }
 
         // Auto-select Hamming model when morphological data is detected
@@ -808,9 +862,29 @@
             // Toggle parsimony intensity selector when method is MP
             const methodSel = document.getElementById('reconstruct-method');
             if (methodSel) {
+                const METHOD_HELP = {
+                    NJ: 'Saitou & Nei (1987). Ramos negativos viram zero e a diferença passa ao ramo irmão (como MEGA e PAUP*).',
+                    BIONJ: 'NJ que pondera as distâncias pela variância estimada. É a árvore inicial do PhyML, IQ-TREE e FastME.',
+                    UPGMA: 'Agrupamento pela média; supõe relógio molecular (árvore ultramétrica).',
+                    WPGMA: 'Como o UPGMA, mas cada grupo pesa igual na média.',
+                    FM: 'Mínimos quadrados ponderados (Fitch & Margoliash 1967, P = 2, como o fitch do PHYLIP), com ramos não negativos e busca NNI a partir do BIONJ.',
+                    ME: 'Evolução mínima balanceada (Desper & Gascuel 2002, como o FastME): busca NNI que minimiza o comprimento da árvore, a partir do BIONJ.',
+                    MP: 'Fitch/Hartigan com códigos ambíguos e polimorfismos tratados como conjuntos de estados (como TNT e PAUP*).',
+                    ML: 'Poda de Felsenstein, ramos por Newton-Raphson, parâmetros do modelo estimados e busca NNI a partir do BIONJ (como o PhyML). Mostra lnL, AIC e BIC.'
+                };
                 const updateParsimonyUI = () => {
+                    const m = methodSel.value;
                     const groupPars = document.getElementById('group-parsimony-options');
-                    if (groupPars) groupPars.style.display = methodSel.value === 'MP' ? 'block' : 'none';
+                    if (groupPars) groupPars.style.display = m === 'MP' ? 'block' : 'none';
+                    const groupMl = document.getElementById('group-ml-options');
+                    if (groupMl) groupMl.style.display = m === 'ML' ? 'block' : 'none';
+                    const mh = document.getElementById('method-helper');
+                    if (mh) mh.textContent = METHOD_HELP[m] || '';
+                    const bh = document.getElementById('bootstrap-helper');
+                    if (bh) bh.textContent = m === 'ML'
+                        ? 'Na ML o suporte é o SH-aLRT (Guindon et al. 2010), o mesmo teste rápido do IQ-TREE e do PhyML: o nº escolhido é o de réplicas RELL. Valores ≥ 80% indicam ramo confiável. Requer servidor.'
+                        : 'Suporte dos ramos: cada réplica é analisada com o mesmo método da árvore. Requer servidor. Na parcimônia, 100 réplicas levam cerca de 2 min com 42 táxons.';
+                    updateModelHelper();
                 };
                 methodSel.addEventListener('change', updateParsimonyUI);
                 updateParsimonyUI();
@@ -826,242 +900,338 @@
                     document.getElementById('raw-input').value = evt.target.result;
                     // Auto-detect if the data is morphological and switch model
                     autoDetectMorphologicalModel();
+                    if (typeof scheduleOutgroupCheck === 'function') scheduleOutgroupCheck();
                 }
             };
             reader.readAsText(file);
         }
 
-        // Scale controllers
+        // ─── Redesenho agrupado ───────────────────────────────────────────────
+        // Sliders e seletores de cor disparam dezenas de eventos por segundo;
+        // agrupar em um único redesenho por quadro evita que a tela trave.
+        let _renderQueued = false;
+        function scheduleRender() {
+            if (_renderQueued) return;
+            _renderQueued = true;
+            requestAnimationFrame(() => {
+                _renderQueued = false;
+                const svg = document.getElementById('tree-svg');
+                if (svg && window.MyTreesViz.tree) window.MyTreesViz.render(svg);
+            });
+        }
+        function rerenderTree() { scheduleRender(); }
+
+        const byId = (id) => document.getElementById(id);
+        const valOf = (id, fallback) => { const e = byId(id); return e ? e.value : fallback; };
+        const checked = (id, fallback) => { const e = byId(id); return e ? e.checked : fallback; };
+
+        // Mensagem curta no painel de ações (substitui os alert())
+        let _hintTimer = null;
+        function showTreeHint(msg) {
+            const h = byId('tree-action-hint');
+            if (!h) return;
+            h.textContent = msg;
+            h.classList.add('show');
+            clearTimeout(_hintTimer);
+            _hintTimer = setTimeout(() => h.classList.remove('show'), 3500);
+        }
+        function requireSelection() {
+            const node = window.MyTreesViz.selectedNode;
+            if (!node) {
+                showTreeHint('Clique em um ramo da árvore para selecioná-lo primeiro.');
+                if (!document.querySelector('.properties-panel.open')) toggleCustomPanel();
+            }
+            return node;
+        }
+
+        // Eixos X/Y (esticar a árvore)
         function updateScales() {
-            const w = parseFloat(document.getElementById('scale-x').value);
-            const h = parseFloat(document.getElementById('scale-y').value);
-            
-            document.getElementById('val-scale-x').textContent = w.toFixed(2);
-            document.getElementById('val-scale-y').textContent = h.toFixed(2);
-            
-            window.MyTreesViz.widthScale = w;
-            window.MyTreesViz.heightScale = h;
-            
-            const svg = document.getElementById('tree-svg');
-            if (svg) window.MyTreesViz.render(svg);
+            pushUndoCoalesced('scale');
+            const V = window.MyTreesViz;
+            V.widthScale = parseFloat(valOf('scale-x', 1)) || 1;
+            V.heightScale = parseFloat(valOf('scale-y', 1)) || 1;
+            scheduleRender();
         }
 
         function updateLabelConfig() {
-            const config = window.MyTreesViz.labelsConfig;
-            config.showTaxa = document.getElementById('toggle-taxa').checked;
-            config.taxaFont = document.getElementById('taxa-font').value;
-            config.taxaColor = document.getElementById('taxa-color').value;
-            
-            config.showBootstrap = document.getElementById('toggle-bootstrap').checked;
-            config.bootstrapSize = parseInt(document.getElementById('bootstrap-size').value);
-            config.bootstrapColor = document.getElementById('bootstrap-color').value;
-            
-            config.showBranchLength = document.getElementById('toggle-branch-len').checked;
-            config.branchLengthSize = parseInt(document.getElementById('branch-len-size').value);
-            config.branchLengthColor = document.getElementById('branch-len-color').value;
-            
-            if (document.getElementById('toggle-align-tips')) {
-                window.MyTreesViz.alignTipLabels = document.getElementById('toggle-align-tips').checked;
-            }
-            if (document.getElementById('toggle-guide-lines')) {
-                window.MyTreesViz.showGuideLines = document.getElementById('toggle-guide-lines').checked;
-            }
-            if (document.getElementById('toggle-italic-taxa')) {
-                window.MyTreesViz.italicTaxa = document.getElementById('toggle-italic-taxa').checked;
-            }
-            if (document.getElementById('toggle-clean-taxa')) {
-                window.MyTreesViz.cleanTaxaNames = document.getElementById('toggle-clean-taxa').checked;
-            }
-            if (document.getElementById('toggle-node-dots')) {
-                window.MyTreesViz.showNodeDots = document.getElementById('toggle-node-dots').checked;
-            }
+            pushUndoCoalesced('labels');
+            const V = window.MyTreesViz;
+            const c = V.labelsConfig;
+            c.showTaxa = checked('toggle-taxa', c.showTaxa);
+            c.taxaFont = valOf('taxa-font', c.taxaFont);
+            c.taxaColor = valOf('taxa-color', c.taxaColor);
+            c.taxaSize = parseFloat(valOf('taxa-size', c.taxaSize)) || c.taxaSize;
 
-            const svg = document.getElementById('tree-svg');
-            if (svg) window.MyTreesViz.render(svg);
+            c.showBootstrap = checked('toggle-bootstrap', c.showBootstrap);
+            c.bootstrapSize = parseFloat(valOf('bootstrap-size', c.bootstrapSize)) || c.bootstrapSize;
+            c.bootstrapColor = valOf('bootstrap-color', c.bootstrapColor);
+            c.bootstrapFont = c.taxaFont;
+
+            c.showBranchLength = checked('toggle-branch-len', c.showBranchLength);
+            c.branchLengthSize = parseFloat(valOf('branch-len-size', c.branchLengthSize)) || c.branchLengthSize;
+            c.branchLengthColor = valOf('branch-len-color', c.branchLengthColor);
+
+            V.alignTipLabels = checked('toggle-align-tips', V.alignTipLabels);
+            V.showGuideLines = checked('toggle-guide-lines', V.showGuideLines);
+            V.italicTaxa = checked('toggle-italic-taxa', V.italicTaxa);
+            V.cleanTaxaNames = checked('toggle-clean-taxa', V.cleanTaxaNames);
+            V.showNodeDots = checked('toggle-node-dots', V.showNodeDots);
+            scheduleRender();
+        }
+
+        // Cor/espessura de todos os ramos e comprimento do tronco da raiz
+        function updateGlobalBranchStyle() {
+            pushUndoCoalesced('branches');
+            const V = window.MyTreesViz;
+            V.defaultBranchColor = valOf('all-branch-color', V.defaultBranchColor);
+            V.defaultBranchWidth = parseFloat(valOf('all-branch-width', V.defaultBranchWidth)) || V.defaultBranchWidth;
+            const stem = parseFloat(valOf('root-stem', V.rootStemLength));
+            V.rootStemLength = isFinite(stem) ? Math.max(0, stem) : V.rootStemLength;
+            scheduleRender();
         }
 
         function applyFigTreePresetUI() {
+            if (!window.MyTreesViz.tree) return;
             pushUndo();
             window.MyTreesViz.applyFigTreePreset();
-
-            // Highlight cladogram button in toolbar
-            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            const rectCladBtn = document.getElementById('btn-layout-rect-clad');
-            if (rectCladBtn) rectCladBtn.classList.add('active');
-
-            // Sync controls to FigTree preset
-            if (document.getElementById('toggle-align-tips')) document.getElementById('toggle-align-tips').checked = true;
-            if (document.getElementById('toggle-guide-lines')) document.getElementById('toggle-guide-lines').checked = true;
-            if (document.getElementById('toggle-italic-taxa')) document.getElementById('toggle-italic-taxa').checked = true;
-            if (document.getElementById('toggle-clean-taxa')) document.getElementById('toggle-clean-taxa').checked = true;
-            if (document.getElementById('toggle-node-dots')) document.getElementById('toggle-node-dots').checked = false;
-            if (document.getElementById('taxa-font')) document.getElementById('taxa-font').value = "'Times New Roman', Times, serif";
-            if (document.getElementById('taxa-color')) document.getElementById('taxa-color').value = '#111111';
-            if (document.getElementById('toggle-bootstrap')) document.getElementById('toggle-bootstrap').checked = true;
-            if (document.getElementById('bootstrap-color')) document.getElementById('bootstrap-color').value = '#111111';
-            if (document.getElementById('bg-color')) document.getElementById('bg-color').value = '#ffffff';
+            const ws = byId('canvas-area'); if (ws) ws.style.background = '';
+            syncControlsFromViz();
         }
 
         function changeTreeLayout(layoutMode, btn) {
-            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            if (btn) btn.classList.add('active');
-            
+            if (window.MyTreesViz.tree && window.MyTreesViz.layout !== layoutMode) pushUndo();
             window.MyTreesViz.layout = layoutMode;
-            
-            const svg = document.getElementById('tree-svg');
-            if (svg) window.MyTreesViz.render(svg);
+            syncLayoutButtons();
+            scheduleRender();
         }
 
-        // Callback trigger for Rerooting, rotating and collapsing
+        // Ações sobre o ramo/clado selecionado
         function triggerRotate() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) { alert('Selecione um ramo na árvore primeiro (clique nele).'); return; }
-            if (node) {
-                pushUndo();
-                const ok = window.MyTreesViz.rotateNode(node);
-                if (ok) {
-                    const svg = document.getElementById('tree-svg');
-                    window.MyTreesViz.render(svg);
-                }
-            }
+            const node = requireSelection(); if (!node) return;
+            if (node.children.length < 2) { showTreeHint('Selecione um ramo interno (com dois ou mais filhos) para inverter.'); return; }
+            pushUndo();
+            window.MyTreesViz.rotateNode(node);
+            scheduleRender();
         }
 
         function triggerCollapse() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) { alert('Selecione um ramo na árvore primeiro (clique nele).'); return; }
-            if (node) {
-                pushUndo();
-                const ok = window.MyTreesViz.toggleCollapseClade(node);
-                if (ok) {
-                    const svg = document.getElementById('tree-svg');
-                    window.MyTreesViz.render(svg);
-                    
-                    // Update collapse button state
-                    const btn = document.querySelector('.stylist-action-btn:nth-child(2)');
-                    btn.textContent = window.MyTreesViz.collapsedNodes.has(node) ? 'Expandir Clado' : 'Colapsar Clado';
-                }
-            }
+            const node = requireSelection(); if (!node) return;
+            if (node.children.length === 0) { showTreeHint('Um táxon isolado não pode ser colapsado. Selecione um clado.'); return; }
+            pushUndo();
+            window.MyTreesViz.toggleCollapseClade(node);
+            scheduleRender();
+            refreshSelectionPanel(window.MyTreesViz.selectedNode);
         }
 
         function triggerReroot() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) { alert('Selecione um ramo na árvore primeiro (clique nele).'); return; }
-            if (node) {
-                pushUndo();
-                const ok = window.MyTreesViz.rerootAtNode(node);
-                if (ok) {
-                    const svg = document.getElementById('tree-svg');
-                    window.MyTreesViz.render(svg);
-                    closeStylistPanel();
-                    updatePostCalculatedStats();
-                }
+            const node = requireSelection(); if (!node) return;
+            if (!node.parent) { showTreeHint('Esse já é o ramo da raiz.'); return; }
+            pushUndo();
+            if (window.MyTreesViz.rerootAtNode(node)) {
+                scheduleRender();
+                refreshSelectionPanel(null);
+                updatePostCalculatedStats();
+                showTreeHint('Árvore reenraizada no ramo selecionado.');
             }
         }
 
         function triggerMidpointRoot() {
-            if (window.MyTreesViz.tree) {
-                pushUndo();
-                const ok = window.MyTreesViz.midpointRoot();
-                if (ok) {
-                    const svg = document.getElementById('tree-svg');
-                    window.MyTreesViz.render(svg);
-                    updatePostCalculatedStats();
-                }
+            if (!window.MyTreesViz.tree) return;
+            pushUndo();
+            if (window.MyTreesViz.midpointRoot()) {
+                scheduleRender();
+                refreshSelectionPanel(null);
+                updatePostCalculatedStats();
+                showTreeHint('Árvore enraizada pelo ponto médio.');
             }
         }
 
-        // Branch aesthetic updates
+        let _ladderIncreasing = true;
+        function triggerLadderize() {
+            if (!window.MyTreesViz.tree) return;
+            pushUndo();
+            window.MyTreesViz.ladderize(_ladderIncreasing);
+            showTreeHint(_ladderIncreasing ? 'Nós ordenados: clados menores em cima.' : 'Nós ordenados: clados maiores em cima.');
+            _ladderIncreasing = !_ladderIncreasing;
+            scheduleRender();
+        }
+
+        // Estilo do ramo selecionado (aplica na hora, um Desfazer por ajuste)
+        function selectedStyleFromInputs() {
+            return {
+                stroke: valOf('branch-color-input', '#111111'),
+                strokeWidth: parseFloat(valOf('branch-width-input', 1.6)) || 1.6,
+                strokeDasharray: valOf('branch-style-input', 'none')
+            };
+        }
         function updateSelectedBranchStyle() {
             const node = window.MyTreesViz.selectedNode;
-            if (node) {
-                pushUndo();
-                const color = document.getElementById('branch-color-input').value;
-                const width = parseFloat(document.getElementById('branch-width-input').value);
-                const dash = document.getElementById('branch-style-input').value;
-                
-                window.MyTreesViz.updateNodeStyle(node.id, {
-                    stroke: color,
-                    strokeWidth: width,
-                    strokeDasharray: dash
-                });
-            }
-        }
-
-        function rerenderTree() {
-            const svg = document.getElementById('tree-svg');
-            if (svg && window.MyTreesViz.tree) window.MyTreesViz.render(svg);
-        }
-
-        function updateNodeMarkers() {
-            const tm = window.MyTreesViz.tipMarkers;
-            tm.show = document.getElementById('toggle-tips').checked;
-            tm.shape = document.getElementById('tip-shape').value;
-            tm.color = document.getElementById('tip-color').value;
-            tm.size = parseFloat(document.getElementById('tip-size').value) || 4;
-            rerenderTree();
-        }
-
-        function updateScaleBar() {
-            window.MyTreesViz.showScaleBar = document.getElementById('toggle-scalebar').checked;
-            rerenderTree();
+            if (!node) { showTreeHint('Clique em um ramo da árvore para selecioná-lo primeiro.'); return; }
+            pushUndoCoalesced('branch-' + node.id);
+            window.MyTreesViz.updateNodeStyle(node.id, selectedStyleFromInputs());
         }
 
         function applyStyleToSelectedClade() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) { alert('Selecione um ramo na árvore primeiro (clique nele).'); return; }
+            const node = requireSelection(); if (!node) return;
             pushUndo();
-            window.MyTreesViz.applyStyleToClade(node, {
-                stroke: document.getElementById('branch-color-input').value,
-                strokeWidth: parseFloat(document.getElementById('branch-width-input').value),
-                strokeDasharray: document.getElementById('branch-style-input').value
-            });
+            window.MyTreesViz.applyStyleToClade(node, selectedStyleFromInputs());
         }
 
-        // ─── Floating Panel Visibility Trigger ─────────────────────────────────
-        window.MyTreesViz.onNodeSelectedCallback = function(node) {
-            const panel = document.getElementById('figtree-panel');
-            if (panel) panel.style.display = 'block';   // keep the actions panel always visible
-            if (!node) return;
+        function updateNodeMarkers() {
+            pushUndoCoalesced('markers');
+            const tm = window.MyTreesViz.tipMarkers;
+            tm.show = checked('toggle-tips', tm.show);
+            tm.shape = valOf('tip-shape', tm.shape);
+            tm.color = valOf('tip-color', tm.color);
+            tm.size = parseFloat(valOf('tip-size', tm.size)) || 3;
+            scheduleRender();
+        }
 
-            // Toggle Reroot base branch option (cannot reroot at the absolute root branch)
-            const rerootBtn = document.getElementById('btn-reroot-branch');
-            if (!node.parent) {
-                rerootBtn.style.opacity = '0.4';
-                rerootBtn.style.pointerEvents = 'none';
-            } else {
-                rerootBtn.style.opacity = '1';
-                rerootBtn.style.pointerEvents = 'auto';
+        function updateScaleBar() {
+            pushUndoCoalesced('scalebar');
+            window.MyTreesViz.showScaleBar = checked('toggle-scalebar', true);
+            scheduleRender();
+        }
+
+        // ─── Painel de seleção (mostra o que está selecionado) ────────────────
+        function refreshSelectionPanel(node) {
+            const V = window.MyTreesViz;
+            const info = byId('selection-info');
+            const rerootBtn = byId('btn-reroot-branch');
+            const collapseBtn = byId('btn-collapse-clade');
+            const rotateBtn = byId('btn-rotate-node');
+            const setEnabled = (b, on) => { if (b) b.disabled = !on; };
+
+            if (!node) {
+                if (info) info.innerHTML = 'Nada selecionado. <span>Clique em um ramo, num nome ou num triângulo.</span>';
+                [rerootBtn, collapseBtn, rotateBtn].forEach(b => setEnabled(b, false));
+                if (collapseBtn) collapseBtn.textContent = 'Colapsar Clado';
+                return;
             }
-            
-            // Set toggle text for collapse/expand
-            const collapseBtn = document.querySelector('.stylist-action-btn:nth-child(2)');
-            if (node.children.length === 0) {
-                collapseBtn.style.opacity = '0.4';
-                collapseBtn.style.pointerEvents = 'none';
-                collapseBtn.textContent = 'Colapsar Clado';
-            } else {
-                collapseBtn.style.opacity = '1';
-                collapseBtn.style.pointerEvents = 'auto';
-                collapseBtn.textContent = window.MyTreesViz.collapsedNodes.has(node) ? 'Expandir Clado' : 'Colapsar Clado';
+            const leaves = (function count(n) { return n.children.length ? n.children.reduce((s, c) => s + count(c), 0) : 1; })(node);
+            if (info) {
+                if (node.children.length === 0) {
+                    info.innerHTML = 'Táxon: <strong></strong>';
+                    info.querySelector('strong').textContent = (node.name || '').replace(/_/g, ' ');
+                } else {
+                    info.innerHTML = `${node.parent ? 'Clado' : 'Raiz'} com <strong>${leaves} táxons</strong>`;
+                }
             }
+            setEnabled(rerootBtn, !!node.parent);
+            setEnabled(collapseBtn, node.children.length > 0);
+            setEnabled(rotateBtn, node.children.length > 1);
+            if (collapseBtn) collapseBtn.textContent = V.collapsedNodes.has(node) ? 'Expandir Clado' : 'Colapsar Clado';
 
-            // Fill active style values in form inputs
-            const style = window.MyTreesViz.nodeStyles.get(node.id) || {
-                stroke: '#0f4c64',
-                strokeWidth: 2,
-                strokeDasharray: 'none'
-            };
-
-            document.getElementById('branch-color-input').value = style.stroke.startsWith('#') ? style.stroke : '#0f4c64';
-            document.getElementById('branch-width-input').value = style.strokeWidth;
-            document.getElementById('branch-style-input').value = style.strokeDasharray;
-        };
+            const style = V.getNodeStyle(node);
+            if (byId('branch-color-input')) byId('branch-color-input').value = /^#[0-9a-f]{6}$/i.test(style.stroke) ? style.stroke : '#111111';
+            if (byId('branch-width-input')) byId('branch-width-input').value = style.strokeWidth;
+            if (byId('branch-style-input')) byId('branch-style-input').value = style.strokeDasharray;
+        }
+        window.MyTreesViz.onNodeSelectedCallback = refreshSelectionPanel;
 
         function closeStylistPanel() {
             window.MyTreesViz.selectNode(null);
         }
 
         // ─── Asynchronous Core calculation pipeline ──────────────────────────
+        // ─── Campo de outgroup: sugestões e conferência dos nomes ─────────────
+        // Os nomes vêm do MESMO leitor de matriz do backend (/api/inspect_matrix),
+        // então a lista mostra exatamente os nomes que a análise vai usar.
+        let _ogTaxa = [];
+        let _ogTimer = null, _ogSeq = 0;
+        const ogEsc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+        function ogNormalize(s) {          // igual a _normalize_taxon_name no backend
+            return String(s || '').normalize('NFKC')
+                .replace(/[   ]/g, ' ').trim()
+                .replace(/^['"‘’“”]+|['"‘’“”]+$/g, '')
+                .replace(/[()\[\]{}]/g, ' ').replace(/_/g, ' ').toLowerCase()
+                .replace(/\s+/g, ' ').trim();
+        }
+        function ogSplit(text) {           // igual a parse_outgroup_list no backend
+            const out = []; let buf = '', quote = null;
+            for (const c of String(text || '')) {
+                if (quote) { if (c === quote) quote = null; else buf += c; }
+                else if ('"“”'.includes(c) || (c === "'" && !buf.trim())) quote = '"“”'.includes(c) ? '"' : "'";
+                else if (',;\n'.includes(c)) { out.push(buf); buf = ''; }
+                else buf += c;
+            }
+            out.push(buf);
+            return out.map(s => s.trim()).filter(Boolean);
+        }
+
+        function refreshOutgroupOptions() {
+            const input = document.getElementById('outgroup-input');
+            const dl = document.getElementById('outgroup-options');
+            if (!input || !dl) return;
+            const val = input.value;
+            const cut = Math.max(val.lastIndexOf(','), val.lastIndexOf(';'));
+            const prefix = cut >= 0 ? val.slice(0, cut + 1).replace(/\s*$/, ' ') : '';
+            const chosen = new Set(ogSplit(prefix).map(ogNormalize));
+            dl.innerHTML = _ogTaxa.filter(t => !chosen.has(ogNormalize(t))).slice(0, 400)
+                .map(t => `<option value="${ogEsc(prefix + t)}"></option>`).join('');
+        }
+
+        function ogSetStatus(html, kind) {
+            const el = document.getElementById('outgroup-status');
+            if (!el) return;
+            el.innerHTML = html || '';
+            el.className = 'outgroup-status' + (kind ? ' ' + kind : '');
+        }
+
+        function scheduleOutgroupCheck() {
+            clearTimeout(_ogTimer);
+            _ogTimer = setTimeout(checkOutgroupNames, 350);
+        }
+
+        async function checkOutgroupNames() {
+            const raw = (document.getElementById('raw-input') || {}).value || '';
+            const og = (document.getElementById('outgroup-input') || {}).value || '';
+            const seq = ++_ogSeq;
+            if (!raw.trim()) { _ogTaxa = []; refreshOutgroupOptions(); ogSetStatus(''); return; }
+            if (!serverActive) {
+                try { _ogTaxa = Object.keys(window.MyTreesEngine.parseAlignmentAuto(raw) || {}); } catch (e) { _ogTaxa = []; }
+                refreshOutgroupOptions();
+                ogSetStatus(og.trim() ? 'Servidor desligado: o outgroup será ignorado e a árvore ficará sem raiz definida.' : '', og.trim() ? 'warn' : '');
+                return;
+            }
+            let res;
+            try {
+                const r = await fetch(`${API_URL}/inspect_matrix`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: raw, outgroup: og })
+                });
+                res = await r.json();
+            } catch (e) { return; }
+            if (seq !== _ogSeq) return;            // resposta antiga
+            _ogTaxa = res.taxa || [];
+            refreshOutgroupOptions();
+            if (res.error) { ogSetStatus('Erro ao ler os dados: ' + ogEsc(res.error), 'error'); return; }
+            const o = res.outgroup;
+            if (!o) { ogSetStatus(_ogTaxa.length ? `${_ogTaxa.length} táxons nos dados. Comece a digitar para escolher.` : ''); return; }
+            const parts = [];
+            if (o.found.length) parts.push('Reconhecido: ' + o.found.map(n => `<b>${ogEsc(n)}</b>`).join(', '));
+            o.missing.forEach(m => parts.push(`Não encontrado: "${ogEsc(m.name)}"` +
+                (m.suggestion ? ` <button type="button" class="og-fix" data-from="${ogEsc(m.name)}" data-to="${ogEsc(m.suggestion)}">usar "${ogEsc(m.suggestion)}"</button>` : '')));
+            o.ambiguous.forEach(n => parts.push(`Ambíguo: "${ogEsc(n)}" corresponde a mais de um táxon`));
+            ogSetStatus(parts.join('<br>'), (o.missing.length || o.ambiguous.length) ? 'error' : 'ok');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const og = document.getElementById('outgroup-input');
+            const raw = document.getElementById('raw-input');
+            if (og) og.addEventListener('input', () => { refreshOutgroupOptions(); scheduleOutgroupCheck(); });
+            if (raw) raw.addEventListener('input', scheduleOutgroupCheck);
+            const st = document.getElementById('outgroup-status');
+            if (st) st.addEventListener('click', (e) => {
+                const b = e.target.closest('.og-fix');
+                if (!b || !og) return;
+                const names = ogSplit(og.value).map(n => n === b.dataset.from ? b.dataset.to : n);
+                og.value = names.join(', ');
+                scheduleOutgroupCheck();
+            });
+        });
+
         function resetApp() {
             window.location.reload();
         }
@@ -1100,7 +1270,8 @@
                     window.MyTreesViz.initTree(tree);
                     const svg = document.getElementById('tree-svg');
                     window.MyTreesViz.render(svg);
-                    
+                    onNewTreeLoaded();
+
                     // Simple Stats update
                     updateNewickOnlyStats(tree);
                     buildBtn.disabled = false;
@@ -1113,6 +1284,11 @@
                 // When computed locally, keep the actual TreeNode so we can render
                 // it directly (no lossy Newick round-trip that would drop metadata).
                 let clientTree = null;
+
+                // A conexão era testada só ao abrir a página: se o servidor estivesse
+                // reiniciando naquele momento, toda análise caía, sem aviso, no motor
+                // simplificado do navegador. Agora testa de novo antes de calcular.
+                if (!serverActive) await checkServerConnection();
 
                 if (serverActive) {
                     // PIPELINE A: Call Python Flask server backend
@@ -1128,7 +1304,8 @@
                         outgroup: outgroupVal,
                         parsimonyIntensity: parsimonyIntensity,
                         parsimonyRearrange: parsimonyRearrange,
-                        parsimonyReps: parsimonyReps
+                        parsimonyReps: parsimonyReps,
+                        gamma: document.getElementById('ml-rate-het') ? document.getElementById('ml-rate-het').value : '0'
                     };
                     if (inputType === 'alignment') {
                         payload.alignmentText = rawText;
@@ -1147,6 +1324,8 @@
                         throw new Error(err.error || 'Erro interno no cálculo.');
                     }
                     responseData = await response.json();
+                    // guarda o outgroup usado, para a IA saber como a árvore foi enraizada
+                    responseData.outgroup = outgroupVal;
                     
                 } else {
                     // PIPELINE B: Run purely client-side local JS engine
@@ -1168,6 +1347,15 @@
                             cleanSeqs[k.trim()] = seqs[k].replace(/\s/g, '').toUpperCase();
                         }
 
+                        if (method === 'FM' || method === 'ME' || method === 'BIONJ' || method === 'MP') {
+                            // A parcimônia do navegador é só uma aproximação (sem TBR/ratchet)
+                            // e pode dar topologias erradas; não mostra resultado enganoso.
+                            throw new Error('O servidor do MyTrees não está respondendo. Este método roda só no servidor: inicie o servidor (python app.py) e recarregue a página. Sem servidor, só NJ, UPGMA e WPGMA funcionam.');
+                        }
+                        showTreeHint('Sem servidor: cálculo feito no navegador.');
+                        if (method === 'ML') {
+                            showTreeHint('Sem servidor: ML simplificada (JC69, sem busca de topologia). Ligue o servidor para a ML completa.');
+                        }
                         const matrixRes = window.MyTreesEngine.computeDistanceMatrix(cleanSeqs, model);
                         taxa = matrixRes.taxa;
                         matrix = matrixRes.matrix;
@@ -1224,8 +1412,8 @@
                         }
                         
                         let selectMethod = method;
-                        if (method === 'MP' || method === 'ML') {
-                            selectMethod = 'NJ'; // fallback
+                        if (method === 'MP' || method === 'ML' || method === 'FM' || method === 'ME' || method === 'BIONJ') {
+                            selectMethod = 'NJ'; // fallback (MP/ML pedem caracteres; FM/ME/BIONJ, o servidor)
                         }
                         
                         if (selectMethod === 'NJ') {
@@ -1266,6 +1454,7 @@
                 window.MyTreesViz.initTree(tree);
                 const svg = document.getElementById('tree-svg');
                 window.MyTreesViz.render(svg);
+                onNewTreeLoaded();
 
                 // Update UI panels, Heatmaps and stats cards
                 updateUIElementsWithResults(responseData);
@@ -1287,6 +1476,9 @@
         function updateUIElementsWithResults(data) {
             window.currentStats = data.stats;
             lastBuildData = data;
+            if (data.stats && data.stats.outgroup_warning && typeof showTreeHint === 'function') {
+                showTreeHint(data.stats.outgroup_warning);
+            }
             // Newick text
             document.getElementById('output-newick-text').value = data.newick;
             
@@ -1309,16 +1501,23 @@
             if (msgSpan) msgSpan.remove();
 
             if (data.stats.parsimony_score !== undefined) {
-                divParsimony.style.display = 'block';
-                document.getElementById('stat-parsimony-score').textContent = data.stats.parsimony_score;
+                divParsimony.style.display = '';
+                let pTxt = String(data.stats.parsimony_score);
+                if (data.stats.mp_best_hits && data.stats.mp_replicates) {
+                    pTxt += ` (encontrada em ${data.stats.mp_best_hits} de ${data.stats.mp_replicates} réplicas)`;
+                }
+                if (data.stats.mp_n_trees > 1) {
+                    pTxt += `; consenso estrito de ${data.stats.mp_n_trees} árvores igualmente parcimoniosas`;
+                }
+                document.getElementById('stat-parsimony-score').textContent = pTxt;
                 
                 if (data.stats.consistency_index !== undefined) {
-                    if (divConsistency) divConsistency.style.display = 'block';
+                    if (divConsistency) divConsistency.style.display = '';
                     document.getElementById('stat-ci-score').textContent = data.stats.consistency_index;
                 } else if (divConsistency) divConsistency.style.display = 'none';
                 
                 if (data.stats.retention_index !== undefined) {
-                    if (divRetention) divRetention.style.display = 'block';
+                    if (divRetention) divRetention.style.display = '';
                     document.getElementById('stat-ri-score').textContent = data.stats.retention_index;
                 } else if (divRetention) divRetention.style.display = 'none';
             } else {
@@ -1328,14 +1527,54 @@
             }
 
             if (data.stats.log_likelihood !== undefined) {
-                divLikelihood.style.display = 'block';
+                divLikelihood.style.display = '';
                 document.getElementById('stat-likelihood-score').textContent = data.stats.log_likelihood.toFixed(2);
             } else {
                 divLikelihood.style.display = 'none';
             }
 
+            // Índices extras (PAUP*/TNT), modelo da ML, AIC/BIC e ajuste FM/ME
+            const st = data.stats;
+            const showRow = (rowId, valId, value) => {
+                const row = document.getElementById(rowId);
+                if (!row) return;
+                const ok = value !== undefined && value !== null && value !== '';
+                row.style.display = ok ? '' : 'none';
+                if (ok) document.getElementById(valId).textContent = value;
+            };
+            if (st.retention_index === null && divRetention && st.parsimony_score !== undefined) {
+                divRetention.style.display = '';
+                document.getElementById('stat-ri-score').textContent = 'indefinido (nenhum caractere informativo)';
+            }
+            showRow('div-rc', 'stat-rc-score', st.rescaled_consistency_index);
+            showRow('div-hi', 'stat-hi-score', st.homoplasy_index);
+            showRow('div-ci-inf', 'stat-ci-inf-score', st.ci_excluding_uninformative !== undefined && st.ci_excluding_uninformative !== null
+                ? `${st.ci_excluding_uninformative} (${st.informative_characters} de ${st.n_characters} caracteres informativos)` : undefined);
+            let modelTxt;
+            if (st.ml_model) {
+                const p = st.ml_params || {};
+                const parts = [];
+                if (p.kappa !== undefined) parts.push(`κ = ${p.kappa}`);
+                if (p.kappa1 !== undefined) parts.push(`κ₁ (A↔G) = ${p.kappa1}`, `κ₂ (C↔T) = ${p.kappa2}`);
+                if (p.AC !== undefined) parts.push(`taxas AC ${p.AC}, AG ${p.AG}, AT ${p.AT}, CG ${p.CG}, CT ${p.CT}, GT 1`);
+                if (p.alpha !== undefined) parts.push(`α = ${p.alpha}`);
+                modelTxt = st.ml_model + (parts.length ? ` (${parts.join('; ')})` : '');
+            }
+            showRow('div-ml-model', 'stat-ml-model', modelTxt);
+            showRow('div-ic', 'stat-ic-score', st.aic !== undefined
+                ? `${st.aic.toFixed(2)} / ${st.aicc !== undefined ? st.aicc.toFixed(2) : '–'} / ${st.bic.toFixed(2)} (k = ${st.ml_n_params})` : undefined);
+            let fitTxt;
+            if (st.fm_apsd !== undefined) fitTxt = `SQ ponderada ${st.fm_sum_of_squares}; desvio padrão médio (APSD) ${st.fm_apsd}%`;
+            else if (st.me_tree_length !== undefined) fitTxt = `comprimento balanceado (BME) ${st.me_tree_length}`;
+            showRow('div-dist-fit', 'stat-dist-fit', fitTxt);
+            const notes = [st.ml_note, st.fm_note].filter(Boolean);
+            if (notes.length && typeof showTreeHint === 'function') showTreeHint(notes.join(' '));
+            const supTitle = document.getElementById('support-card-title');
+            if (supTitle) supTitle.textContent = st.support_type === 'SH-aLRT'
+                ? `Suporte dos Ramos (SH-aLRT, ${st.sh_alrt_reps} réplicas)` : 'Suporte dos Ramos (Bootstrap)';
+
             if (evalCard) {
-                evalCard.style.display = 'block';
+                evalCard.style.display = '';
                 if (data.stats.parsimony_score === undefined && data.stats.log_likelihood === undefined) {
                     const body = evalCard.querySelector('.stat-card-body');
                     if (body) {
@@ -1353,7 +1592,7 @@
                 for (const base of ['A', 'C', 'G', 'T']) {
                     const val = freqs[base] || 0.0;
                     const pct = (val * 100).toFixed(1) + '%';
-                    
+
                     const row = document.createElement('div');
                     row.className = `base-freq-row base-${base}`;
                     row.innerHTML = `
@@ -1397,11 +1636,13 @@
             if (tree) {
                 (function walk(n) {
                     if (n.children && n.children.length) {
-                        const sup = n.metadata && (n.metadata.support !== undefined && n.metadata.support !== null
+                        let sup = n.metadata && (n.metadata.support !== undefined && n.metadata.support !== null
                             ? n.metadata.support
                             : (n.metadata.bootstrap !== undefined ? n.metadata.bootstrap : undefined));
-                        if (sup !== undefined && sup !== null) {
-                            rows.push({ taxa: cladeTaxa(n), sup: Math.round(sup) });
+                        // Newick: suporte escrito como rótulo do nó interno, ex. ")95:0.02"
+                        if ((sup === undefined || sup === null) && n.name && isFinite(Number(n.name))) sup = Number(n.name);
+                        if (sup !== undefined && sup !== null && n.parent) {
+                            rows.push({ taxa: cladeTaxa(n), sup: Math.round(Number(sup)), raw: Number(sup) });
                         }
                         n.children.forEach(walk);
                     }
@@ -1411,6 +1652,8 @@
                 box.innerHTML = '<span class="muted-note">Rode a análise com bootstrap para ver o suporte de cada clado.</span>';
                 return;
             }
+            // Suporte em fração (0–1) vira porcentagem
+            if (rows.every(r => r.raw <= 1) && rows.some(r => r.raw > 0 && r.raw < 1)) rows.forEach(r => { r.sup = Math.round(r.raw * 100); });
             rows.sort((a, b) => b.sup - a.sup);
             // Name each supported branch by the actual táxons it groups (the full
             // membership is kept in the tooltip when the clade is large).
@@ -1425,7 +1668,7 @@
                 }
                 return '<div class="support-row"><span class="support-clade" title="' + esc(full) + '">' +
                     '<b>(' + r.taxa.length + ')</b> ' + label + '</span>' +
-                    '<div class="support-bar"><div style="width:' + r.sup + '%"></div></div>' +
+                    '<div class="support-bar"><div style="width:' + Math.min(100, Math.max(0, r.sup)) + '%"></div></div>' +
                     '<span class="support-val">' + r.sup + '%</span></div>';
             }).join('');
         }
@@ -1436,6 +1679,11 @@
         document.addEventListener('DOMContentLoaded', () => {
             const input = document.getElementById('chat-input-text');
             if(input) {
+                // a caixa cresce com o texto (até o limite do CSS)
+                input.addEventListener('input', () => {
+                    input.style.height = 'auto';
+                    input.style.height = input.scrollHeight + 'px';
+                });
                 input.addEventListener('keydown', (e) => {
                     if (e.ctrlKey && e.key === 'Enter') {
                         e.preventDefault();
@@ -1587,67 +1835,181 @@
             if (!text) return;
             
             input.value = '';
+            input.style.height = '';   // volta ao tamanho inicial
             appendChatBubble('user', text);
             chatMessages.push({ role: 'user', content: text });
             
             await callAIAPI();
         }
 
+        // ─── Literatura (OpenAlex, com Europe PMC de reserva no servidor) ─────
+        // Títulos e resumos vêm de bases externas: tudo é escapado antes de ir
+        // para a página (antes entrava como HTML puro).
+        function litText(s) {
+            const t = document.createElement('textarea');
+            t.innerHTML = String(s == null ? '' : s);           // decodifica &amp; etc.
+            return t.value.replace(/<[^>]+>/g, '');            // remove tags como <i>
+        }
+        function litEsc(s) {
+            return litText(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function litUrl(u) {
+            return /^https?:\/\//i.test(u || '') ? litEsc(u) : '';
+        }
+        function renderPaperCards(container, papers, emptyMsg) {
+            if (!container) return;
+            if (!papers || !papers.length) {
+                container.innerHTML = `<div class="lit-empty">${litEsc(emptyMsg)}</div>`;
+                return;
+            }
+            container.innerHTML = papers.map(p => {
+                const link = litUrl(p.link);
+                const oa = litUrl(p.open_access_url);
+                let abstract = litText(p.abstract);
+                if (abstract.length > 420) abstract = abstract.slice(0, 420).replace(/\s+\S*$/, '') + '…';
+                const meta = [p.journal ? litEsc(p.journal) : '', p.year ? litEsc(p.year) : ''].filter(Boolean).join(', ');
+                const cites = Number(p.citations) > 0 ? `${Number(p.citations)} citações` : '';
+                const title = link
+                    ? `<a class="lit-title" href="${link}" target="_blank" rel="noopener noreferrer">${litEsc(p.title)}</a>`
+                    : `<span class="lit-title">${litEsc(p.title)}</span>`;
+                return `<div class="lit-card">
+                    ${title}
+                    <div class="lit-authors">${litEsc(p.authors)}</div>
+                    ${meta || cites ? `<div class="lit-meta">${meta}${meta && cites ? ' · ' : ''}${cites}</div>` : ''}
+                    <p class="lit-abstract">${litEsc(abstract)}</p>
+                    <div class="lit-links">
+                        ${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">Ver artigo</a>` : ''}
+                        ${oa && oa !== link ? `<a href="${oa}" target="_blank" rel="noopener noreferrer">Texto completo (acesso aberto)</a>` : ''}
+                        <span class="lit-source">${litEsc(p.source || '')}</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // Lupa da Bibliografia: abre/fecha a caixa de pesquisa
+        function toggleLitSearch(force) {
+            const box = document.getElementById('lit-search');
+            const btn = document.getElementById('lit-search-btn');
+            if (!box) return;
+            const open = typeof force === 'boolean' ? force : box.hidden;
+            box.hidden = !open;
+            if (btn) { btn.classList.toggle('active', open); btn.setAttribute('aria-expanded', String(open)); }
+            if (open) document.getElementById('pubmed-search-input').focus();
+            else if (btn) btn.focus();
+        }
+
+        // ─── Filtro de período (anos) da busca manual ────────────────────────
+        // Como nos buscadores de artigos: "Qualquer data", "Desde AAAA",
+        // "Últimos N anos" ou um período específico (De / Até).
+        const LIT_THIS_YEAR = new Date().getFullYear();
+        const LIT_MIN_YEAR = 1500;
+        const LIT_FILTER = { from: null, to: null };   // período da última busca
+        let _litLastQuery = '';
+
+        const LIT_PRESETS = [
+            { id: 'any',    label: 'Qualquer data', from: null },
+            { id: 'y1',     label: `Desde ${LIT_THIS_YEAR}`, from: LIT_THIS_YEAR },
+            { id: 'y5',     label: `Últimos 5 anos`, from: LIT_THIS_YEAR - 4 },
+            { id: 'y10',    label: `Últimos 10 anos`, from: LIT_THIS_YEAR - 9 },
+            { id: 'y20',    label: `Últimos 20 anos`, from: LIT_THIS_YEAR - 19 },
+            { id: 'custom', label: 'Período específico…' }
+        ];
+
+        // Lê o período escolhido na caixa de busca. Devolve null se for inválido.
+        function readLitPeriod() {
+            const msg = document.getElementById('lit-range-msg');
+            const sel = document.getElementById('lit-period-select');
+            msg.textContent = '';
+            const preset = LIT_PRESETS.find(p => p.id === (sel ? sel.value : 'any')) || LIT_PRESETS[0];
+            if (preset.id !== 'custom') return { from: preset.from, to: null };
+
+            const fRaw = document.getElementById('lit-year-from').value.trim();
+            const tRaw = document.getElementById('lit-year-to').value.trim();
+            let from = fRaw ? parseInt(fRaw, 10) : null;
+            let to = tRaw ? parseInt(tRaw, 10) : null;
+            const bad = y => y !== null && (!Number.isInteger(y) || y < LIT_MIN_YEAR || y > LIT_THIS_YEAR + 1);
+            if (bad(from) || bad(to)) { msg.textContent = `Use anos entre ${LIT_MIN_YEAR} e ${LIT_THIS_YEAR}.`; return null; }
+            if (from === null && to === null) { msg.textContent = 'Preencha pelo menos um dos anos.'; return null; }
+            if (from !== null && to !== null && from > to) {
+                [from, to] = [to, from];
+                document.getElementById('lit-year-from').value = from;
+                document.getElementById('lit-year-to').value = to;
+            }
+            return { from, to };
+        }
+
+        function litYearParams() {
+            const p = {};
+            if (LIT_FILTER.from) p.year_from = LIT_FILTER.from;
+            if (LIT_FILTER.to) p.year_to = LIT_FILTER.to;
+            return p;
+        }
+
+        // Garantia extra no navegador: descarta artigos fora do período
+        function litFilterByYear(papers) {
+            if (!Array.isArray(papers) || (!LIT_FILTER.from && !LIT_FILTER.to)) return papers;
+            return papers.filter(p => {
+                const y = parseInt(p.year, 10);
+                if (!y) return true;   // sem ano informado: mantém
+                return (!LIT_FILTER.from || y >= LIT_FILTER.from) && (!LIT_FILTER.to || y <= LIT_FILTER.to);
+            });
+        }
+
+        function litFilterSummary() {
+            const { from, to } = LIT_FILTER;
+            if (from && to) return from === to ? `em ${from}` : `entre ${from} e ${to}`;
+            if (from) return `desde ${from}`;
+            if (to) return `até ${to}`;
+            return '';
+        }
+
+        function onLitPeriodChange() {
+            const custom = document.getElementById('lit-period-select').value === 'custom';
+            document.getElementById('lit-range').hidden = !custom;
+            document.getElementById('lit-range-msg').textContent = '';
+            if (custom) { document.getElementById('lit-year-from').focus(); return; }
+            // presets: se já houve busca, refaz com o novo período
+            if (_litLastQuery) executePubMedSearch();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const sel = document.getElementById('lit-period-select');
+            if (sel) sel.innerHTML = LIT_PRESETS.map(p => `<option value="${p.id}">${litEsc(p.label)}</option>`).join('');
+        });
         async function executePubMedSearch() {
             const input = document.getElementById('pubmed-search-input');
             const limitSelect = document.getElementById('pubmed-limit-select');
             const resultsDiv = document.getElementById('pubmed-results');
             const loading = document.getElementById('pubmed-loading');
-            
+
             const text = input ? input.value.trim() : '';
             if (!text) {
-                alert('Digite uma palavra-chave para buscar.');
+                resultsDiv.innerHTML = '<div class="lit-empty">Digite um ou mais termos para buscar.</div>';
                 return;
             }
-            
-            const limit = limitSelect ? limitSelect.value : 10;
-            
+            const limit = limitSelect ? parseInt(limitSelect.value, 10) : 10;
+            const period = readLitPeriod();
+            if (!period) return;   // período específico inválido: a mensagem já aparece na caixa
+            LIT_FILTER.from = period.from;
+            LIT_FILTER.to = period.to;
+            _litLastQuery = text;
+
             loading.style.display = 'block';
             resultsDiv.innerHTML = '';
-            
             try {
-                const response = await fetch('/api/search_pubmed', {
+                const response = await fetch('/api/search_literature', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: text, limit: parseInt(limit, 10) })
+                    body: JSON.stringify({ query: text, limit, ...litYearParams() })
                 });
-                
                 const data = await response.json();
-                
-                if (!response.ok) {
-                    throw new Error(data.error || 'Erro na requisição ao EuropePMC/PubMed');
-                }
-                
-                if (!data.papers || data.papers.length === 0) {
-                    resultsDiv.innerHTML = `<div style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhum artigo encontrado para "${text}". Tente termos mais abrangentes.</div>`;
-                } else {
-                    let html = '';
-                    const decodeHTML = (str) => {
-                        const txt = document.createElement("textarea");
-                        txt.innerHTML = str;
-                        return txt.value;
-                    };
-
-                    data.papers.forEach(p => {
-                        const title = decodeHTML(p.title);
-                        const abstract = decodeHTML(p.abstract).substring(0, 400);
-                        html += `
-                        <div style="background:rgba(255, 255, 255, 0.08); padding:15px; border-radius:8px; border:1px solid rgba(255, 255, 255, 0.3); display:flex; flex-direction:column; gap:8px;">
-                            <a href="${p.link}" target="_blank" style="font-weight:600; font-size:14px; color:#ffffff; text-decoration:none;">${title}</a>
-                            <div style="font-size:12px; color:rgba(255, 255, 255, 0.7); font-style:italic;">${p.authors}</div>
-                            <p style="font-size:13px; line-height:1.5; color:rgba(255, 255, 255, 0.9); margin:0;">${abstract}...</p>
-                            <a href="${p.link}" target="_blank" style="align-self:flex-start; font-size:12px; color:#81e6d9; text-decoration:underline; margin-top:5px;">Ler na íntegra ↗</a>
-                        </div>`;
-                    });
-                    resultsDiv.innerHTML = html;
-                }
+                if (!response.ok) throw new Error(data.error || 'Erro ao consultar as bases de artigos.');
+                const when = litFilterSummary();
+                renderPaperCards(resultsDiv, litFilterByYear(data.papers), when
+                    ? `Nenhum artigo encontrado para "${text}" publicado ${when}. Tente ampliar o período ou usar termos mais gerais.`
+                    : `Nenhum artigo encontrado para "${text}". Tente termos mais gerais ou em inglês.`);
             } catch (err) {
-                resultsDiv.innerHTML = `<div style="text-align:center; padding:20px; color:#e74c3c;">❌ <strong>Erro:</strong> ${err.message}</div>`;
+                resultsDiv.innerHTML = `<div class="lit-empty lit-error">${litEsc(err.message)}</div>`;
             } finally {
                 loading.style.display = 'none';
             }
@@ -1685,6 +2047,10 @@
                         newick: (window.MyTreesViz && window.MyTreesViz.tree) ? window.MyTreesViz.tree.toNewick() + ';' : null,
                         matrix: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.matrix : null,
                         taxa: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.taxa : null,
+                        // sem isto a IA recebia "árvore não enraizada" mesmo com outgroup
+                        outgroup: (lastBuildData && lastBuildData.outgroup) ? lastBuildData.outgroup : '',
+                        treeTaxa: (lastBuildData && lastBuildData.taxa) ? lastBuildData.taxa : null,
+                        method: lastBuildData ? lastBuildData.method : null,
                         messages: chatMessages.slice(-4)
                     })
                 });
@@ -1700,37 +2066,11 @@
                 chatMessages.push({ role: 'assistant', content: aiText });
                 
                 // Inject recommended papers into the sidebar
-                const pubmedResultsDiv = document.getElementById('pubmed-results');
-                if (data.papers && data.papers.length > 0 && pubmedResultsDiv) {
-                    pubmedResultsDiv.innerHTML = '';
-                    data.papers.forEach(paper => {
-                        const card = document.createElement('div');
-                        card.style.background = 'var(--bg-secondary)';
-                        card.style.border = '1px solid var(--border-light)';
-                        card.style.borderRadius = '6px';
-                        card.style.padding = '12px';
-                        card.style.display = 'flex';
-                        card.style.flexDirection = 'column';
-                        card.style.gap = '8px';
-                        
-                        card.innerHTML = `
-                            <a href="${paper.link}" target="_blank" style="color: var(--accent-teal); font-weight: 600; font-size: 13px; text-decoration: none; line-height: 1.3;">${paper.title}</a>
-                            <div style="font-size: 11px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px;">
-                                <span><strong>Revista:</strong> ${paper.journal} ${paper.year ? '(' + paper.year + ')' : ''}</span>
-                                <span><strong>Autores:</strong> ${paper.authors.length > 50 ? paper.authors.substring(0, 50) + '...' : paper.authors}</span>
-                            </div>
-                            <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4; border-top: 1px solid var(--border-light); padding-top: 6px; margin-top: 2px;">
-                                ${paper.abstract}
-                            </div>
-                        `;
-                        pubmedResultsDiv.appendChild(card);
-                    });
-                } else if (pubmedResultsDiv) {
-                    pubmedResultsDiv.innerHTML = '<div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 12px; font-style: italic;">Nenhum artigo encontrado automaticamente para estes táxons.</div>';
-                }
-                
+                renderPaperCards(document.getElementById('pubmed-results'), data.papers,
+                    'Nenhum artigo encontrado automaticamente para estes táxons. Tente buscar pela lupa, ao lado de Bibliografia Sugerida.');
+
             } catch (err) {
-                appendChatBubble('ai', "❌ Erro: " + err.message);
+                appendChatBubble('ai', "Erro: " + err.message);
                 console.error("Erro da IA:", err);
             } finally {
                 if (btnAsk) btnAsk.disabled = false;
@@ -1740,74 +2080,654 @@
             }
         }
 
-        let currentMatrix = null;
-        function renderDistanceHeatmap(taxa, matrix) {
-            const btnSync = document.getElementById('btn-sync-matrix');
-            if(btnSync) btnSync.style.display = 'none';
-            const btnEdit = document.getElementById('btn-edit-matrix');
-            if(btnEdit) btnEdit.style.display = 'inline-block';
-            const tb = document.getElementById('matrix-edit-toolbar');
-            if(tb) tb.style.display = 'none';
-            
-            const container = document.getElementById('matrix-heatmap-grid');
-            container.innerHTML = '';
+        // ═══ Aba Matriz ═══════════════════════════════════════════════════════
+        // O estado fica em MX (não no HTML da tabela): editar, desfazer, exportar
+        // e gerar a árvore partem sempre dos mesmos dados.
+        let currentMatrix = null;   // { taxa, matrix } da última matriz de distâncias (usado pela IA)
+        const MX = {
+            kind: null,            // 'distance' | 'character'
+            taxa: [],
+            dist: null,            // number[][]
+            chars: null,           // string[][] (um caractere por célula)
+            dataType: 'standard',  // 'dna' | 'standard'
+            model: null,
+            source: '',
+            editing: false,
+            sel: { row: -1, col: -1 },
+            undo: [],
+            maxCols: 0             // colunas exibidas (matrizes de caracteres muito grandes)
+        };
+        let _mxKindChoice = 'distance';
+        const MX_MAX_CELLS = 60000;
+        const MODEL_NAMES = { none: 'Hamming', 'p-distance': 'p-distância', JC69: 'JC69', K2P: 'K2P', F84: 'F84', TN93: 'TN93', LogDet: 'LogDet' };
+        const mxEsc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const mxSafeName = (t) => String(t).trim().replace(/\s+/g, '_').replace(/[(),:;\[\]']/g, '_') || 'taxon';
 
-            if (!taxa || taxa.length === 0 || !matrix) {
-                container.innerHTML = '<span style="color: var(--text-muted); font-size: 12px; font-style: italic;">Sem dados de matriz.</span>';
+        function matrizMsg(t, kind) {
+            const e = byId('matriz-msg');
+            if (!e) return;
+            e.textContent = t;
+            e.className = 'mx-status' + (kind ? ' ' + kind : '');
+        }
+
+        function setMatrixKind(kind) {
+            _mxKindChoice = kind;
+            document.querySelectorAll('.mx-segmented button').forEach(b => {
+                const on = b.dataset.kind === kind;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-checked', on ? 'true' : 'false');
+            });
+            const g = byId('matriz-model-group');
+            if (g) g.hidden = (kind !== 'distance');
+        }
+
+        function parseMatrizSeqs(text) {
+            const seqs = window.MyTreesEngine.parseAlignmentAuto(text);
+            const clean = {};
+            Object.keys(seqs || {}).forEach(k => {
+                if (k.trim()) clean[k.trim()] = String(seqs[k] || '').replace(/\s/g, '').toUpperCase();
+            });
+            return clean;
+        }
+
+        // ─── Gerar ────────────────────────────────────────────────────────────
+        function computeMatrixView(mode) {
+            const kind = mode || _mxKindChoice;
+            const text = (byId('matriz-input').value || '').trim();
+            if (!text) { matrizMsg('Cole ou carregue dados primeiro.', 'warn'); return; }
+            const type = detectInputType(text);
+            try {
+                if (type === 'newick') { matrizMsg('Isso parece uma árvore Newick. Para gerar matrizes, use sequências ou uma matriz.', 'warn'); return; }
+                if (kind === 'character') {
+                    if (type === 'matrix') { matrizMsg('Uma matriz de distâncias não tem caracteres. Use sequências (FASTA/PHYLIP/NEXUS).', 'warn'); return; }
+                    const seqs = parseMatrizSeqs(text);
+                    const taxa = Object.keys(seqs);
+                    if (taxa.length < 2) throw new Error('são necessários pelo menos 2 táxons.');
+                    const lens = taxa.map(t => seqs[t].length);
+                    const len = Math.max(...lens);
+                    const ragged = lens.some(l => l !== len);
+                    mxSetCharacters(taxa, taxa.map(t => seqs[t].padEnd(len, '-').split('')), 'dados colados');
+                    matrizMsg(ragged
+                        ? 'Atenção: as sequências tinham tamanhos diferentes e foram completadas com "-" no final. Confira se estão alinhadas.'
+                        : `Matriz de caracteres gerada: ${taxa.length} táxons × ${len} caracteres.`, ragged ? 'warn' : 'ok');
+                    return;
+                }
+                if (type === 'matrix') {
+                    const m = window.MyTreesEngine.parsePHYLIPMatrix(text);
+                    if (!m.taxa || m.taxa.length < 2) throw new Error('nenhum táxon encontrado na matriz.');
+                    const problems = mxValidateDistance(m.taxa, m.matrix);
+                    mxSetDistance(m.taxa, m.matrix.map(r => r.map(Number)), { source: 'matriz colada' });
+                    matrizMsg(problems.length ? 'Matriz carregada com avisos: ' + problems.join(' ') : `Matriz de distâncias ${m.taxa.length}×${m.taxa.length} carregada.`, problems.length ? 'warn' : 'ok');
+                    return;
+                }
+                const seqs = parseMatrizSeqs(text);
+                const taxa = Object.keys(seqs);
+                if (taxa.length < 2) throw new Error('são necessários pelo menos 2 táxons.');
+                let model = byId('matriz-model').value;
+                const nucleotide = window.MyTreesEngine.looksNucleotide(Object.values(seqs));
+                if (!nucleotide && model !== 'none' && model !== 'p-distance') {
+                    model = 'none';
+                    byId('matriz-model').value = 'none';
+                    matrizMsg('Os dados não parecem DNA/RNA; usei Hamming (sem modelo molecular).', 'warn');
+                }
+                const res = window.MyTreesEngine.computeDistanceMatrix(seqs, model);
+                mxSetDistance(res.taxa, res.matrix, { model, source: 'sequências', saturated: res.stats.saturated_pairs });
+                if (nucleotide || model === 'none' || model === 'p-distance') {
+                    const sat = res.stats.saturated_pairs || 0;
+                    matrizMsg(sat
+                        ? `Matriz ${res.taxa.length}×${res.taxa.length} gerada (${MODEL_NAMES[model]}). ${sat} par(es) saturado(s): a correção do modelo não é definida e o valor foi limitado a ${window.MyTreesEngine.SATURATED_DISTANCE}.`
+                        : `Matriz de distâncias ${res.taxa.length}×${res.taxa.length} gerada com ${MODEL_NAMES[model]}.`, sat ? 'warn' : 'ok');
+                }
+            } catch (e) {
+                matrizMsg('Não foi possível gerar a matriz: ' + e.message, 'error');
+            }
+        }
+
+        function mxValidateDistance(taxa, m) {
+            const out = [];
+            let asym = 0, neg = 0, bad = 0;
+            for (let i = 0; i < taxa.length; i++) {
+                for (let j = 0; j < taxa.length; j++) {
+                    const v = Number(m[i][j]);
+                    if (!isFinite(v)) bad++;
+                    else if (v < 0) neg++;
+                    if (j > i && Math.abs(Number(m[i][j]) - Number(m[j][i])) > 1e-9) asym++;
+                }
+            }
+            if (bad) out.push(`${bad} valor(es) não numérico(s).`);
+            if (neg) out.push(`${neg} valor(es) negativo(s).`);
+            if (asym) out.push(`${asym} par(es) assimétrico(s).`);
+            if (new Set(taxa).size !== taxa.length) out.push('Há nomes de táxons repetidos.');
+            return out;
+        }
+
+        function mxSetDistance(taxa, matrix, meta = {}) {
+            MX.kind = 'distance';
+            MX.taxa = taxa.slice();
+            MX.dist = matrix.map(r => r.slice());
+            MX.chars = null;
+            MX.model = meta.model || null;
+            MX.source = meta.source || '';
+            MX.sel = { row: -1, col: -1 };
+            MX.undo = [];
+            currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+            mxRender();
+        }
+
+        function mxSetCharacters(taxa, rows, source) {
+            MX.kind = 'character';
+            MX.taxa = taxa.slice();
+            MX.chars = rows.map(r => r.slice());
+            MX.dist = null;
+            MX.model = null;
+            MX.source = source || '';
+            MX.dataType = window.MyTreesEngine.looksNucleotide(rows.map(r => r.join(''))) ? 'dna' : 'standard';
+            MX.sel = { row: -1, col: -1 };
+            MX.undo = [];
+            mxRender();
+        }
+
+        // Chamado quando uma árvore é construída (mantém o nome antigo)
+        function renderDistanceHeatmap(taxa, matrix) {
+            if (!taxa || !taxa.length || !matrix) {
+                mxShowEmpty('Esta análise não gerou uma matriz de distâncias.');
                 return;
             }
-            currentMatrix = { taxa: taxa, matrix: matrix };
+            const model = byId('distance-model') ? byId('distance-model').value : null;
+            mxSetDistance(taxa, matrix, { model, source: 'última árvore' });
+        }
 
-            // Find max value to calibrate visual colors
-            let maxVal = 0.00001;
-            for (let i = 0; i < matrix.length; i++) {
-                for (let j = 0; j < matrix[i].length; j++) {
-                    if (matrix[i][j] > maxVal) maxVal = matrix[i][j];
+        function mxShowEmpty(msg) {
+            MX.kind = null;
+            MX.editing = false;
+            const box = byId('matrix-heatmap-grid');
+            box.innerHTML = `<div class="mx-empty"><p>${mxEsc(msg)}</p></div>`;
+            byId('mx-chips').innerHTML = '';
+            byId('mx-legend').hidden = true;
+            byId('mx-title').textContent = 'Matriz';
+            byId('mx-subtitle').textContent = '';
+            byId('btn-edit-matrix').disabled = true;
+            byId('btn-sync-matrix').disabled = true;
+            byId('mx-export-buttons').innerHTML = '';
+            mxSyncEditUI();
+        }
+
+        // ─── Estatísticas das matrizes ────────────────────────────────────────
+        function mxDistanceSummary() {
+            const n = MX.taxa.length, m = MX.dist;
+            let min = Infinity, max = -Infinity, sum = 0, cnt = 0, sat = 0;
+            for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+                const v = m[i][j];
+                if (!isFinite(v)) continue;
+                min = Math.min(min, v); max = Math.max(max, v); sum += v; cnt++;
+                if (v === window.MyTreesEngine.SATURATED_DISTANCE && MX.model && MX.model !== 'none') sat++;
+            }
+            let viol = null;
+            if (n <= 150) {   // O(n³): só para matrizes de tamanho razoável
+                viol = 0;
+                for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = 0; k < n; k++) {
+                    if (k === i || k === j) continue;
+                    if (m[i][j] > m[i][k] + m[k][j] + 1e-9) { viol++; break; }
                 }
             }
+            return { n, min: cnt ? min : 0, max: cnt ? max : 0, mean: cnt ? sum / cnt : 0, sat, viol };
+        }
 
-            const table = document.createElement('table');
-            table.className = 'matrix-table';
-            table.id = 'matrix-table';
-
-            // Header row
-            const trHeader = document.createElement('tr');
-            trHeader.appendChild(document.createElement('th')); // corner
-            for (const t of taxa) {
-                const th = document.createElement('th');
-                th.textContent = t.length > 8 ? t.substring(0, 7) + '.' : t;
-                th.title = t;
-                trHeader.appendChild(th);
-            }
-            table.appendChild(trHeader);
-
-            // Data rows
-            for (let i = 0; i < taxa.length; i++) {
-                const tr = document.createElement('tr');
-                
-                // Row header
-                const tdLabel = document.createElement('td');
-                tdLabel.className = 'matrix-row-label';
-                tdLabel.textContent = taxa[i];
-                tr.appendChild(tdLabel);
-
-                for (let j = 0; j < taxa.length; j++) {
-                    const td = document.createElement('td');
-                    const val = matrix[i][j];
-                    td.textContent = val.toFixed(4);
-                    
-                    // Color code using Cyan-Blue HSL spectrum:
-                    // 0 is fully transparent/dark, max is bright cyan
-                    const ratio = val / maxVal;
-                    td.style.backgroundColor = `rgba(78, 177, 177, ${ratio * 0.35})`;
-                    td.style.color = 'var(--text-primary)';
-                    
-                    tr.appendChild(td);
+        const MX_MISSING = new Set(['?', '-', '.', 'N', 'X']);
+        const MX_AMBIG = new Set(['R', 'Y', 'K', 'M', 'S', 'W', 'B', 'D', 'H', 'V']);
+        function mxCharacterSummary() {
+            const n = MX.taxa.length, L = n ? MX.chars[0].length : 0;
+            let variable = 0, informative = 0, missing = 0;
+            for (let j = 0; j < L; j++) {
+                const counts = {};
+                for (let i = 0; i < n; i++) {
+                    let c = (MX.chars[i][j] || '-').toUpperCase();
+                    if (c === 'U') c = 'T';
+                    if (MX_MISSING.has(c) || (MX.dataType === 'dna' && MX_AMBIG.has(c))) { missing++; continue; }
+                    counts[c] = (counts[c] || 0) + 1;
                 }
-                table.appendChild(tr);
+                const states = Object.values(counts);
+                if (states.length > 1) variable++;
+                // parcimônia-informativo: ≥ 2 estados, cada um em ≥ 2 táxons
+                if (states.filter(x => x >= 2).length >= 2) informative++;
+            }
+            return { n, L, variable, informative, missingPct: n * L ? (100 * missing / (n * L)) : 0 };
+        }
+
+        // ─── Render ───────────────────────────────────────────────────────────
+        function mxColorFor(ratio) {
+            // escala sequencial do claro (#eef6f7) ao azul-petróleo (#0f4c64)
+            const a = [238, 246, 247], b = [15, 76, 100];
+            const t = Math.max(0, Math.min(1, ratio));
+            const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+            return `rgb(${c[0]},${c[1]},${c[2]})`;
+        }
+
+        const CHAR_CLASS = (ch, dna) => {
+            const c = (ch || '').toUpperCase();
+            if (c === '?' || c === 'N' || c === 'X') return 'st-missing';
+            if (c === '-' || c === '.') return 'st-gap';
+            if (dna) return ({ A: 'st-a', C: 'st-c', G: 'st-g', T: 'st-t', U: 'st-t' })[c] || 'st-amb';
+            return /[0-9]/.test(c) ? 'st-' + c : 'st-amb';
+        };
+
+        function mxRender() {
+            const box = byId('matrix-heatmap-grid');
+            if (!MX.kind) { mxShowEmpty('Sem matriz.'); return; }
+            const n = MX.taxa.length;
+            const isDist = MX.kind === 'distance';
+
+            // Cabeçalho e chips de resumo
+            const chips = [];
+            if (isDist) {
+                const s = mxDistanceSummary();
+                byId('mx-title').textContent = 'Matriz de distâncias';
+                byId('mx-subtitle').textContent = [MX.model ? 'Modelo ' + (MODEL_NAMES[MX.model] || MX.model) : null, MX.source ? 'origem: ' + MX.source : null].filter(Boolean).join(' · ') || 'Distâncias par a par';
+                chips.push(['Táxons', n], ['Distância mínima', s.min.toFixed(4)], ['Distância média', s.mean.toFixed(4)], ['Distância máxima', s.max.toFixed(4)]);
+                if (s.viol !== null) chips.push(['Violações do triângulo', s.viol, s.viol ? 'warn' : '']);
+                if (s.sat) chips.push(['Pares saturados', s.sat, 'warn']);
+            } else {
+                const s = mxCharacterSummary();
+                byId('mx-title').textContent = 'Matriz de caracteres';
+                byId('mx-subtitle').textContent = (MX.dataType === 'dna' ? 'Nucleotídeos' : 'Caracteres discretos (morfológicos)') + (MX.source ? ' · origem: ' + MX.source : '');
+                chips.push(['Táxons', n], ['Caracteres', s.L], ['Variáveis', s.variable], ['Parcimônia-informativos', s.informative], ['Dados ausentes', s.missingPct.toFixed(1) + '%', s.missingPct > 25 ? 'warn' : '']);
+            }
+            byId('mx-chips').innerHTML = chips.map(([k, v, cls]) =>
+                `<div class="mx-stat${cls ? ' ' + cls : ''}"><span class="mx-stat-label">${mxEsc(k)}</span><span class="mx-stat-value">${mxEsc(v)}</span></div>`).join('');
+
+            // Tabela
+            const editable = MX.editing ? ' contenteditable="true" spellcheck="false"' : '';
+            let html = `<table class="mx-table ${isDist ? 'mx-dist' : 'mx-char'}${MX.editing ? ' editing' : ''}" id="matrix-table"><thead><tr><th class="mx-corner">${'Táxon'}</th>`;
+            if (isDist) {
+                MX.taxa.forEach((t, j) => {
+                    html += MX.editing
+                        ? `<th data-col="${j}"><input class="mx-name-input mx-name-col" data-taxon="${j}" value="${mxEsc(t.replace(/_/g, ' '))}" spellcheck="false" aria-label="Nome do táxon ${j + 1}"></th>`
+                        : `<th data-col="${j}" title="${mxEsc(t)}"><span class="mx-colname">${mxEsc(t.replace(/_/g, ' '))}</span></th>`;
+                });
+            } else {
+                const L = MX.chars[0] ? MX.chars[0].length : 0;
+                MX.maxCols = Math.min(L, Math.max(20, Math.floor(MX_MAX_CELLS / Math.max(1, n))));
+                for (let j = 0; j < MX.maxCols; j++) html += `<th data-col="${j}">${(j + 1) % 5 === 0 || j === 0 ? j + 1 : ''}</th>`;
+            }
+            html += '</tr></thead><tbody>';
+
+            let maxVal = 0;
+            if (isDist) for (const r of MX.dist) for (const v of r) if (isFinite(v) && v > maxVal) maxVal = v;
+            for (let i = 0; i < n; i++) {
+                const shown = mxEsc(MX.taxa[i].replace(/_/g, ' '));
+                html += MX.editing
+                    ? `<tr data-row="${i}"><th class="mx-rowlabel" data-row="${i}"><input class="mx-name-input" data-taxon="${i}" value="${shown}" spellcheck="false" aria-label="Nome do táxon ${i + 1}"></th>`
+                    : `<tr data-row="${i}"><th class="mx-rowlabel" data-row="${i}">${shown}</th>`;
+                if (isDist) {
+                    for (let j = 0; j < n; j++) {
+                        const v = MX.dist[i][j];
+                        if (i === j) { html += `<td class="mx-diag" data-row="${i}" data-col="${j}">0</td>`; continue; }
+                        const ratio = maxVal > 0 && isFinite(v) ? v / maxVal : 0;
+                        const fg = ratio > 0.55 ? '#ffffff' : 'var(--mx-ink)';
+                        html += `<td data-row="${i}" data-col="${j}" style="background:${mxColorFor(ratio)};color:${fg}"${editable}>${isFinite(v) ? Number(v).toFixed(4) : '—'}</td>`;
+                    }
+                } else {
+                    const row = MX.chars[i];
+                    for (let j = 0; j < MX.maxCols; j++) {
+                        const ch = row[j] || '-';
+                        html += `<td class="${CHAR_CLASS(ch, MX.dataType === 'dna')}" data-row="${i}" data-col="${j}"${editable}>${mxEsc(ch)}</td>`;
+                    }
+                }
+                html += '</tr>';
+            }
+            html += '</tbody></table>';
+            box.innerHTML = html;
+
+            // Legenda
+            const leg = byId('mx-legend');
+            if (isDist) {
+                leg.hidden = false;
+                leg.innerHTML = `<span>0</span><div class="mx-gradient"></div><span>${maxVal.toFixed(3)}</span><em>quanto mais escuro, mais distantes</em>`;
+            } else {
+                const L = MX.chars[0] ? MX.chars[0].length : 0;
+                const items = MX.dataType === 'dna'
+                    ? [['st-a', 'A'], ['st-c', 'C'], ['st-g', 'G'], ['st-t', 'T'], ['st-amb', 'ambíguo'], ['st-missing', '? / N ausente'], ['st-gap', '- gap']]
+                    : [['st-0', '0'], ['st-1', '1'], ['st-2', '2'], ['st-3', '3'], ['st-missing', '? ausente'], ['st-gap', '- inaplicável']];
+                leg.hidden = false;
+                leg.innerHTML = items.map(([c, l]) => `<span class="mx-key"><i class="${c}"></i>${l}</span>`).join('') +
+                    (MX.maxCols < L ? `<em>Exibindo ${MX.maxCols} de ${L} caracteres; a exportação inclui todos.</em>` : '');
             }
 
-            container.appendChild(table);
+            // Exportar
+            const fmts = isDist ? [['csv', 'CSV'], ['phylip', 'PHYLIP'], ['nexus', 'NEXUS']] : [['fasta', 'FASTA'], ['phylip', 'PHYLIP'], ['nexus', 'NEXUS']];
+            byId('mx-export-buttons').innerHTML = fmts.map(([f, l]) =>
+                `<button class="btn btn-secondary btn-sm" onclick="exportMatrix('${f}')">${l}</button>`).join('');
+            byId('btn-edit-matrix').disabled = false;
+            byId('btn-sync-matrix').disabled = false;
+            mxPaintSelection();
+            mxSyncEditUI();
+        }
+
+        function mxPaintSelection() {
+            const t = byId('matrix-table');
+            if (!t) return;
+            t.querySelectorAll('.sel-row, .sel-col').forEach(e => e.classList.remove('sel-row', 'sel-col'));
+            const { row, col } = MX.sel;
+            if (row >= 0) t.querySelectorAll(`[data-row="${row}"]`).forEach(e => e.classList.add('sel-row'));
+            if (col >= 0) t.querySelectorAll(`[data-col="${col}"]`).forEach(e => e.classList.add('sel-col'));
+        }
+
+        // ─── Edição ───────────────────────────────────────────────────────────
+        function mxSnapshot() {
+            return JSON.stringify({ taxa: MX.taxa, dist: MX.dist, chars: MX.chars });
+        }
+        function pushMatrixUndo() {
+            MX.undo.push(mxSnapshot());
+            if (MX.undo.length > 80) MX.undo.shift();
+            mxSyncEditUI();
+        }
+        function popMatrixUndo() {
+            if (!MX.undo.length) return;
+            const s = JSON.parse(MX.undo.pop());
+            MX.taxa = s.taxa; MX.dist = s.dist; MX.chars = s.chars;
+            if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+            mxRender();
+        }
+
+        function toggleMatrixEdit() {
+            if (!MX.kind) return;
+            MX.editing = !MX.editing;
+            mxRender();
+        }
+        function makeMatrixEditable() { if (!MX.editing) toggleMatrixEdit(); }   // nome antigo
+
+        function mxSyncEditUI() {
+            const tb = byId('matrix-edit-toolbar');
+            const btn = byId('btn-edit-matrix');
+            if (tb) tb.hidden = !MX.editing || !MX.kind;
+            if (btn) {
+                btn.classList.toggle('active', MX.editing);
+                const label = btn.querySelector('span');
+                if (label) label.textContent = MX.editing ? 'Concluir edição' : 'Editar';
+            }
+            document.querySelectorAll('.mx-char-only').forEach(e => { e.hidden = MX.kind !== 'character'; });
+            const u = byId('btn-matrix-undo');
+            if (u) u.disabled = MX.undo.length === 0;
+            const hint = byId('mx-edit-hint');
+            if (hint) hint.hidden = !MX.editing || !MX.kind;
+            if (hint) hint.textContent = MX.kind === 'character'
+                ? 'Clique no nome de um táxon para renomeá-lo, ou numa célula para digitar o estado (? = ausente, - = gap/inaplicável). Enter confirma, Esc cancela.'
+                : 'Clique no nome de um táxon (linha ou coluna) para renomeá-lo, ou numa célula para mudar a distância; o valor simétrico muda junto. Enter confirma, Esc cancela.';
+        }
+
+        // Clique seleciona linha/coluna; edição confirma ao sair da célula ou com Enter
+        let _mxEditStart = null;
+        document.addEventListener('DOMContentLoaded', () => {
+            const box = byId('matrix-heatmap-grid');
+            if (!box) return;
+            box.addEventListener('click', (e) => {
+                const cell = e.target.closest('td, th');
+                if (!cell || !MX.kind) return;
+                const r = cell.dataset.row !== undefined ? +cell.dataset.row : -1;
+                const c = cell.dataset.col !== undefined ? +cell.dataset.col : -1;
+                MX.sel = { row: r, col: MX.kind === 'character' ? c : -1 };
+                if (MX.kind === 'distance' && r >= 0 && c >= 0) MX.sel.col = c;
+                mxPaintSelection();
+            });
+            box.addEventListener('focusin', (e) => {
+                if (e.target.isContentEditable) _mxEditStart = { el: e.target, text: e.target.textContent, snap: mxSnapshot() };
+                if (e.target.classList.contains('mx-name-input')) e.target.select();
+            });
+
+            // Nomes dos táxons: campos de texto (linhas e, na matriz de distâncias, colunas)
+            box.addEventListener('keydown', (e) => {
+                const el = e.target;
+                if (!el.classList.contains('mx-name-input')) return;
+                if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+                if (e.key === 'Escape') { el.value = MX.taxa[+el.dataset.taxon].replace(/_/g, ' '); el.blur(); }
+            });
+            box.addEventListener('change', (e) => {
+                const el = e.target;
+                if (!el.classList.contains('mx-name-input')) return;
+                const i = +el.dataset.taxon;
+                const old = MX.taxa[i];
+                const name = el.value.trim().replace(/\s+/g, '_');
+                if (!name) { el.value = old.replace(/_/g, ' '); matrizMsg('O nome do táxon não pode ficar vazio.', 'warn'); return; }
+                if (name === old) return;
+                if (MX.taxa.some((t, k) => k !== i && t === name)) {
+                    matrizMsg(`Já existe um táxon chamado "${el.value.trim()}".`, 'warn');
+                    el.value = old.replace(/_/g, ' ');
+                    return;
+                }
+                MX.undo.push(mxSnapshot());
+                MX.taxa[i] = name;
+                if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+                // atualiza o mesmo táxon na linha/coluna correspondente sem redesenhar (mantém o foco do Tab)
+                box.querySelectorAll(`.mx-name-input[data-taxon="${i}"]`).forEach(inp => { if (inp !== el) inp.value = el.value.trim(); });
+                mxSyncEditUI();
+            });
+
+            box.addEventListener('keydown', (e) => {
+                if (!e.target.isContentEditable) return;
+                if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+                if (e.key === 'Escape' && _mxEditStart) { e.target.textContent = _mxEditStart.text; e.target.blur(); }
+            });
+            box.addEventListener('input', (e) => {
+                const el = e.target;
+                if (!el.isContentEditable || MX.kind !== 'character' || el.dataset.label) return;
+                const v = el.textContent.trim().toUpperCase();
+                if (v.length > 1) {   // uma célula = um estado: fica o último digitado
+                    el.textContent = v.slice(-1);
+                    const range = document.createRange();
+                    range.selectNodeContents(el); range.collapse(false);
+                    const s = window.getSelection(); s.removeAllRanges(); s.addRange(range);
+                }
+            });
+            box.addEventListener('focusout', (e) => {
+                const el = e.target;
+                if (!el.isContentEditable || !_mxEditStart || _mxEditStart.el !== el) return;
+                const start = _mxEditStart;
+                _mxEditStart = null;
+                const text = el.textContent.trim();
+                if (text === start.text.trim()) return;
+                const r = +el.dataset.row;
+                if (el.dataset.label) {
+                    const name = text.replace(/\s+/g, '_');
+                    if (!name) { el.textContent = start.text; return; }
+                    if (MX.taxa.some((t, k) => k !== r && t === name)) { matrizMsg(`Já existe um táxon chamado "${text}".`, 'warn'); el.textContent = start.text; return; }
+                    MX.undo.push(start.snap);
+                    MX.taxa[r] = name;
+                    mxRender();
+                    return;
+                }
+                const c = +el.dataset.col;
+                if (MX.kind === 'distance') {
+                    const v = parseFloat(text.replace(',', '.'));
+                    if (!isFinite(v) || v < 0) { matrizMsg('Distâncias precisam ser números maiores ou iguais a zero.', 'warn'); el.textContent = start.text; return; }
+                    MX.undo.push(start.snap);
+                    MX.dist[r][c] = v;
+                    MX.dist[c][r] = v;   // mantém a matriz simétrica
+                } else {
+                    let ch = text.toUpperCase().slice(-1) || '?';
+                    const ok = MX.dataType === 'dna' ? /^[ACGTUNRYKMSWBDHV?\-.]$/.test(ch) : /^[0-9?\-.A-Z]$/.test(ch);
+                    if (!ok) { matrizMsg(`"${ch}" não é um estado válido.`, 'warn'); el.textContent = start.text; return; }
+                    MX.undo.push(start.snap);
+                    MX.chars[r][c] = ch;
+                }
+                if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+                mxRender();
+            });
+
+            // Arrastar/soltar arquivo na barra lateral da Matriz
+            const dz = byId('matriz-drop'), fi = byId('matriz-file');
+            if (dz && fi) {
+                dz.addEventListener('click', () => fi.click());
+                fi.addEventListener('change', e => { if (e.target.files[0]) loadMatrizFile(e.target.files[0]); fi.value = ''; });
+                dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+                dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+                dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag-over'); if (e.dataTransfer.files[0]) loadMatrizFile(e.dataTransfer.files[0]); });
+            }
+            setMatrixKind('distance');
+        });
+
+        function mxNewName() {
+            let k = MX.taxa.length + 1;
+            while (MX.taxa.includes('Taxon_' + k)) k++;
+            return 'Taxon_' + k;
+        }
+
+        function addMatrixTaxon() {
+            if (!MX.kind) return;
+            pushMatrixUndo();
+            const at = MX.sel.row >= 0 ? MX.sel.row + 1 : MX.taxa.length;
+            const name = mxNewName();
+            MX.taxa.splice(at, 0, name);
+            if (MX.kind === 'distance') {
+                MX.dist.forEach(r => r.splice(at, 0, 0));
+                MX.dist.splice(at, 0, Array(MX.taxa.length).fill(0));
+                currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+            } else {
+                const L = MX.chars[0] ? MX.chars[0].length : 1;
+                MX.chars.splice(at, 0, Array(L).fill('?'));
+            }
+            MX.sel = { row: at, col: -1 };
+            mxRender();
+            matrizMsg(`"${name}" adicionado. Clique no nome para renomear.`, 'ok');
+        }
+
+        function removeMatrixTaxon() {
+            if (!MX.kind) return;
+            const min = MX.kind === 'distance' ? 3 : 2;
+            if (MX.taxa.length <= min) { matrizMsg(`A matriz precisa de pelo menos ${min} táxons.`, 'warn'); return; }
+            const at = MX.sel.row >= 0 ? MX.sel.row : MX.taxa.length - 1;
+            pushMatrixUndo();
+            const name = MX.taxa[at];
+            MX.taxa.splice(at, 1);
+            if (MX.kind === 'distance') {
+                MX.dist.splice(at, 1);
+                MX.dist.forEach(r => r.splice(at, 1));
+                currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
+            } else {
+                MX.chars.splice(at, 1);
+            }
+            MX.sel = { row: -1, col: -1 };
+            mxRender();
+            matrizMsg(`"${name.replace(/_/g, ' ')}" removido.`, 'ok');
+        }
+
+        function addMatrixCharacter() {
+            if (MX.kind !== 'character') return;
+            pushMatrixUndo();
+            const at = MX.sel.col >= 0 ? MX.sel.col + 1 : MX.chars[0].length;
+            MX.chars.forEach(r => r.splice(at, 0, '?'));
+            MX.sel = { row: -1, col: at };
+            mxRender();
+        }
+
+        function removeMatrixCharacter() {
+            if (MX.kind !== 'character') return;
+            if (MX.chars[0].length <= 1) { matrizMsg('A matriz precisa de pelo menos 1 caractere.', 'warn'); return; }
+            const at = MX.sel.col >= 0 ? MX.sel.col : MX.chars[0].length - 1;
+            pushMatrixUndo();
+            MX.chars.forEach(r => r.splice(at, 1));
+            MX.sel = { row: -1, col: -1 };
+            mxRender();
+        }
+
+        function createEmptyMatrix() {
+            if (_mxKindChoice === 'character') {
+                const taxa = ['Taxon_1', 'Taxon_2', 'Taxon_3', 'Taxon_4'];
+                mxSetCharacters(taxa, taxa.map(() => Array(10).fill('?')), 'nova matriz');
+                MX.dataType = 'standard';
+            } else {
+                const taxa = ['Taxon_1', 'Taxon_2', 'Taxon_3', 'Taxon_4'];
+                mxSetDistance(taxa, taxa.map(() => Array(4).fill(0)), { source: 'nova matriz' });
+            }
+            MX.editing = true;
+            mxRender();
+            matrizMsg('Matriz em branco criada. Edite os nomes e os valores direto na tabela.', 'ok');
+        }
+
+        function loadMatrizFile(file) {
+            const r = new FileReader();
+            r.onload = ev => {
+                byId('matriz-input').value = ev.target.result;
+                matrizMsg(`Arquivo "${file.name}" carregado. Escolha o tipo e clique em Gerar matriz.`, 'ok');
+            };
+            r.onerror = () => matrizMsg('Não foi possível ler o arquivo.', 'error');
+            r.readAsText(file);
+        }
+
+        // ─── Gerar árvore a partir da matriz editada ─────────────────────────
+        function mxToText() {
+            if (MX.kind === 'distance') {
+                const names = MX.taxa.map(mxSafeName);
+                const w = Math.max(10, ...names.map(s => s.length)) + 2;
+                return MX.taxa.length + '\n' + names.map((t, i) => t.padEnd(w) + MX.dist[i].map(v => Number(v).toFixed(6)).join(' ')).join('\n') + '\n';
+            }
+            return MX.taxa.map((t, i) => '>' + mxSafeName(t) + '\n' + MX.chars[i].join('')).join('\n') + '\n';
+        }
+
+        function syncMatrixAndRecalculate() {
+            if (!MX.kind) return;
+            if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+            if (MX.kind === 'distance') {
+                const problems = mxValidateDistance(MX.taxa.map(mxSafeName), MX.dist);
+                if (problems.length) { matrizMsg('Corrija antes de gerar a árvore: ' + problems.join(' '), 'error'); return; }
+            } else if (new Set(MX.taxa.map(mxSafeName)).size !== MX.taxa.length) {
+                matrizMsg('Corrija antes de gerar a árvore: há nomes de táxons repetidos.', 'error'); return;
+            }
+            const text = mxToText();
+            byId('matriz-input').value = text;
+            const raw = byId('raw-input');
+            raw.value = text;
+            if (typeof autoDetectMorphologicalModel === 'function') autoDetectMorphologicalModel();
+            matrizMsg('Gerando a árvore com a matriz editada…', 'ok');
+            switchView('workspace');
+            buildPhylogeny();
+        }
+
+        // ─── Exportar ─────────────────────────────────────────────────────────
+        function exportMatrix(format) {
+            if (!MX.kind) return alert('Nenhuma matriz disponível. Gere uma matriz primeiro.');
+            const names = MX.taxa.map(mxSafeName);
+            const n = names.length;
+            let out = '', fn = '';
+            if (MX.kind === 'distance') {
+                const row = (i, sep) => MX.dist[i].map(v => Number(v).toFixed(6)).join(sep);
+                if (format === 'csv') {
+                    out = ',' + names.join(',') + '\n' + names.map((t, i) => t + ',' + row(i, ',')).join('\n') + '\n';
+                    fn = 'matriz_distancias.csv';
+                } else if (format === 'phylip') {
+                    out = mxToText();
+                    fn = 'matriz_distancias.phy';
+                } else {
+                    const w = Math.max(...names.map(s => s.length)) + 2;
+                    out = '#NEXUS\n\nBEGIN TAXA;\n  DIMENSIONS NTAX=' + n + ';\n  TAXLABELS ' + names.join(' ') + ';\nEND;\n\n' +
+                          'BEGIN DISTANCES;\n  DIMENSIONS NTAX=' + n + ';\n  FORMAT TRIANGLE=BOTH DIAGONAL LABELS;\n  MATRIX\n' +
+                          names.map((t, i) => '    ' + t.padEnd(w) + row(i, ' ')).join('\n') + '\n  ;\nEND;\n';
+                    fn = 'matriz_distancias.nex';
+                }
+            } else {
+                const L = MX.chars[0] ? MX.chars[0].length : 0;
+                const seq = i => MX.chars[i].join('');
+                if (format === 'fasta') {
+                    out = mxToText();
+                    fn = 'matriz_caracteres.fasta';
+                } else if (format === 'phylip') {
+                    const w = Math.max(10, ...names.map(s => s.length)) + 2;
+                    out = n + ' ' + L + '\n' + names.map((t, i) => t.padEnd(w) + seq(i)).join('\n') + '\n';
+                    fn = 'matriz_caracteres.phy';
+                } else {
+                    const w = Math.max(...names.map(s => s.length)) + 2;
+                    let fmt;
+                    if (MX.dataType === 'dna') {
+                        fmt = 'DATATYPE=DNA MISSING=? GAP=-';
+                    } else {
+                        const sym = Array.from(new Set(MX.chars.flat().filter(c => /[0-9A-Z]/i.test(c) && c !== '?'))).sort().join('');
+                        fmt = 'DATATYPE=STANDARD MISSING=? GAP=- SYMBOLS="' + (sym || '01') + '"';
+                    }
+                    out = '#NEXUS\n\nBEGIN DATA;\n  DIMENSIONS NTAX=' + n + ' NCHAR=' + L + ';\n  FORMAT ' + fmt + ';\n  MATRIX\n' +
+                          names.map((t, i) => '    ' + t.padEnd(w) + seq(i)).join('\n') + '\n  ;\nEND;\n';
+                    fn = 'matriz_caracteres.nex';
+                }
+            }
+            downloadTextFile(out, fn);
         }
 
         function updateNewickOnlyStats(tree) {
@@ -1821,12 +2741,12 @@
             document.getElementById('stat-mean-dist').textContent = stats.mean_branch_length.toFixed(4);
             document.getElementById('stat-triangle-violations').textContent = '0';
             
-            document.getElementById('div-parsimony').style.display = 'none';
-            document.getElementById('div-likelihood').style.display = 'none';
-            document.getElementById('base-freq-visualizer').innerHTML = '<span style="color: var(--text-muted); font-size: 11px;">Rótulos de Árvore somente.</span>';
-            
-            const heatmap = document.getElementById('matrix-heatmap-grid');
-            heatmap.innerHTML = '<span style="color: var(--text-muted); font-size: 12px; font-style: italic;">Dados matriciais indisponíveis ao carregar árvore Newick pura.</span>';
+            ['div-parsimony', 'div-consistency', 'div-retention', 'div-likelihood'].forEach(id => {
+                const e = document.getElementById(id); if (e) e.style.display = 'none';
+            });
+            document.getElementById('base-freq-visualizer').innerHTML = '<span class="muted-note">Uma árvore Newick não traz sequências, então não há composição de bases.</span>';
+            renderBranchSupport();
+            mxShowEmpty('Uma árvore Newick pronta não traz matriz. Cole as sequências na barra lateral para gerar uma.');
         }
 
         function updatePostCalculatedStats() {
@@ -1921,192 +2841,6 @@
             img.onerror = function () { alert('Falha ao gerar o PNG.'); };
             img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(data)));
         }
-        // ─── Matriz tab: compute distance / character matrix from input ────────
-        function matrizMsg(t) { const e = document.getElementById('matriz-msg'); if (e) e.textContent = t; }
-        function parseMatrizSeqs(text) {
-            const seqs = window.MyTreesEngine.parseAlignmentAuto(text);
-            const clean = {};
-            Object.keys(seqs || {}).forEach(k => { if (k.trim()) clean[k.trim()] = (seqs[k] || '').replace(/\s/g, '').toUpperCase(); });
-            return clean;
-        }
-        function computeMatrixView(mode) {
-            const text = document.getElementById('matriz-input').value.trim();
-            if (!text) { matrizMsg('Cole ou suba dados primeiro.'); return; }
-            const type = detectInputType(text);
-            try {
-                if (mode === 'character') {
-                    if (type === 'matrix') { matrizMsg('A matriz de caracteres precisa de sequências (FASTA/PHYLIP).'); return; }
-                    const seqs = parseMatrizSeqs(text);
-                    if (!Object.keys(seqs).length) throw new Error('Nenhuma sequência válida.');
-                    renderCharacterMatrix(seqs);
-                    matrizMsg('Matriz de caracteres: ' + Object.keys(seqs).length + ' táxons.');
-                    return;
-                }
-                let taxa, matrix;
-                if (type === 'matrix') {
-                    const m = window.MyTreesEngine.parsePHYLIPMatrix(text);
-                    taxa = m.taxa; matrix = m.matrix;
-                } else {
-                    const seqs = parseMatrizSeqs(text);
-                    if (!Object.keys(seqs).length) throw new Error('Nenhuma sequência válida.');
-                    const model = document.getElementById('matriz-model').value;
-                    const res = window.MyTreesEngine.computeDistanceMatrix(seqs, model);
-                    taxa = res.taxa; matrix = res.matrix;
-                }
-                if (!taxa || !taxa.length) throw new Error('Nenhum táxon encontrado.');
-                renderDistanceHeatmap(taxa, matrix);
-                matrizMsg('Matriz de distâncias ' + taxa.length + '×' + taxa.length + ' calculada.');
-            } catch (e) {
-                matrizMsg('Erro: ' + e.message);
-            }
-        }
-        function renderCharacterMatrix(seqs) {
-            const btnSync = document.getElementById('btn-sync-matrix');
-            if(btnSync) btnSync.style.display = 'none';
-            const btnEdit = document.getElementById('btn-edit-matrix');
-            if(btnEdit) btnEdit.style.display = 'inline-block';
-            const tb = document.getElementById('matrix-edit-toolbar');
-            if(tb) tb.style.display = 'none';
-
-            const container = document.getElementById('matrix-heatmap-grid');
-            container.innerHTML = '';
-            const taxa = Object.keys(seqs);
-            const len = Math.max(0, ...taxa.map(t => seqs[t].length));
-            const colors = {
-                // DNA bases
-                A: 'rgba(43,158,158,0.25)', C: 'rgba(240,108,83,0.25)',
-                G: 'rgba(15,76,100,0.20)', T: 'rgba(251,191,36,0.30)',
-                // Morphological states (0-9)
-                '0': 'rgba(100,200,200,0.12)', '1': 'rgba(43,158,158,0.30)',
-                '2': 'rgba(240,108,83,0.28)', '3': 'rgba(251,191,36,0.28)',
-                '4': 'rgba(130,80,220,0.25)', '5': 'rgba(80,180,80,0.25)',
-                '6': 'rgba(220,160,50,0.25)', '7': 'rgba(180,60,130,0.25)',
-                '8': 'rgba(60,140,200,0.25)', '9': 'rgba(200,100,60,0.25)',
-                // Missing data
-                '?': 'rgba(255,255,255,0.04)', '-': 'rgba(255,255,255,0.04)'
-            };
-            const table = document.createElement('table');
-            table.className = 'matrix-table char-matrix';
-            table.id = 'matrix-table';
-            const head = document.createElement('tr');
-            head.appendChild(document.createElement('th'));
-            for (let j = 0; j < len; j++) { const th = document.createElement('th'); th.textContent = j + 1; head.appendChild(th); }
-            table.appendChild(head);
-            taxa.forEach(t => {
-                const tr = document.createElement('tr');
-                const lab = document.createElement('td'); lab.className = 'matrix-row-label'; lab.textContent = t; tr.appendChild(lab);
-                for (let j = 0; j < len; j++) {
-                    const td = document.createElement('td');
-                    const ch = seqs[t][j] || '-';
-                    td.textContent = ch;
-                    td.style.textTransform = 'uppercase';
-                    if (colors[ch.toUpperCase()]) td.style.backgroundColor = colors[ch.toUpperCase()];
-                    
-                    td.addEventListener('input', function() {
-                        const val = this.textContent.trim().toUpperCase();
-                        if(val.length > 1) {
-                            this.textContent = val.charAt(val.length-1);
-                            const range = document.createRange();
-                            const sel = window.getSelection();
-                            range.selectNodeContents(this);
-                            range.collapse(false);
-                            sel.removeAllRanges();
-                            sel.addRange(range);
-                        }
-                        const finalChar = this.textContent.toUpperCase();
-                        this.style.backgroundColor = colors[finalChar] || 'transparent';
-                    });
-                    
-                    tr.appendChild(td);
-                }
-                table.appendChild(tr);
-            });
-            container.appendChild(table);
-        }
-
-        function syncMatrixAndRecalculate() {
-            const table = document.getElementById('matrix-table');
-            if (!table) return;
-            
-            let outputText = "";
-            const rows = table.querySelectorAll('tr');
-            
-            if (table.classList.contains('char-matrix')) {
-                for (let i = 1; i < rows.length; i++) {
-                    const cells = rows[i].querySelectorAll('td');
-                    if (cells.length === 0) continue;
-                    const taxon = cells[0].textContent.trim();
-                    let seq = "";
-                    for (let j = 1; j < cells.length; j++) {
-                        seq += cells[j].textContent.trim().toUpperCase() || '-';
-                    }
-                    outputText += `>${taxon}\n${seq}\n`;
-                }
-            } else {
-                // Matriz de distâncias -> formato PHYLIP
-                let taxaCount = rows.length - 1;
-                outputText = `    ${taxaCount}\n`;
-                for (let i = 1; i < rows.length; i++) {
-                    const cells = rows[i].querySelectorAll('td');
-                    if (cells.length === 0) continue;
-                    let taxon = cells[0].textContent.trim();
-                    let line = taxon.padEnd(15, ' ');
-                    for (let j = 1; j < cells.length; j++) {
-                        line += " " + parseFloat(cells[j].textContent || 0).toFixed(6);
-                    }
-                    outputText += line + "\n";
-                }
-            }
-            
-            const matrizInput = document.getElementById('matriz-input');
-            if (matrizInput) matrizInput.value = outputText;
-            
-            const rawInput = document.getElementById('raw-input');
-            if (rawInput) rawInput.value = outputText;
-            
-            matrizMsg("Sincronizando edições e recalculando árvore...");
-            buildPhylogeny();
-        }
-        (function () {
-            const dz = document.getElementById('matriz-drop');
-            const fi = document.getElementById('matriz-file');
-            if (!dz || !fi) return;
-            dz.addEventListener('click', () => fi.click());
-            fi.addEventListener('change', e => { if (e.target.files[0]) loadMatrizFile(e.target.files[0]); });
-            dz.addEventListener('dragover', e => e.preventDefault());
-            dz.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadMatrizFile(e.dataTransfer.files[0]); });
-        })();
-        function loadMatrizFile(file) {
-            const r = new FileReader();
-            r.onload = ev => { document.getElementById('matriz-input').value = ev.target.result; matrizMsg('Arquivo carregado. Clique em “Calcular matriz”.'); };
-            r.readAsText(file);
-        }
-
-        function exportMatrix(format) {
-            const d = currentMatrix || lastBuildData;
-            if (!d || !d.taxa || !d.matrix || !d.matrix.length) return alert('Nenhuma matriz disponível. Calcule uma matriz primeiro.');
-            const taxa = d.taxa, m = d.matrix;
-            const safe = t => t.replace(/\s+/g, '_');
-            let out = '', fn = '';
-            if (format === 'csv') {
-                out = ',' + taxa.join(',') + '\n' +
-                      taxa.map((t, i) => t + ',' + m[i].map(v => v.toFixed(6)).join(',')).join('\n');
-                fn = 'matriz_mytrees.csv';
-            } else if (format === 'phylip') {
-                out = taxa.length + '\n' +
-                      taxa.map((t, i) => safe(t).padEnd(12) + ' ' + m[i].map(v => v.toFixed(6)).join(' ')).join('\n');
-                fn = 'matriz_mytrees.phy';
-            } else {
-                out = '#NEXUS\n\nBEGIN TAXA;\n  DIMENSIONS NTAX=' + taxa.length + ';\n  TAXLABELS ' +
-                      taxa.map(safe).join(' ') + ';\nEND;\n\n';
-                out += 'BEGIN DISTANCES;\n  FORMAT TRIANGLE=BOTH DIAGONAL;\n  MATRIX\n';
-                out += taxa.map((t, i) => '    ' + safe(t).padEnd(12) + ' ' + m[i].map(v => v.toFixed(6)).join(' ')).join('\n');
-                out += '\n  ;\nEND;\n';
-                fn = 'matriz_mytrees.nex';
-            }
-            downloadTextFile(out, fn);
-        }
-
         function downloadSVGTree() {
             const svg = document.getElementById('tree-svg');
             if (!svg) return;
@@ -2119,12 +2853,10 @@
             const serializer = new XMLSerializer();
             let source = serializer.serializeToString(svg);
 
-            // Add standard XML declaration
-            if (!source.match(/^<svg[^>]+xmlns="http\/\/www\.w3\.org\/2000\/svg"/)) {
+            // Garante o namespace sem duplicar o atributo (a regex antiga nunca
+            // casava e gerava xmlns repetido, deixando o .svg inválido)
+            if (!/^<svg[^>]*\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(source)) {
                 source = source.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
-            }
-            if (!source.match(/^<svg[^>]+xmlns\:xlink="http\/\/www\.w3\.org\/1999\/xlink"/)) {
-                source = source.replace(/^<svg/, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
             }
 
             source = '<?xml version="1.0" encoding="utf-8"?>\n' + source;
@@ -2173,72 +2905,69 @@
         }
 
         // ─── Floating customization panel (dropdown) ──────────────────────────
+        // O painel fica encaixado ao lado da árvore (como o painel lateral do
+        // FigTree), em vez de flutuar por cima dos nomes das pontas.
         function toggleCustomPanel() {
             const panel = document.querySelector('.properties-panel');
             if (!panel) return;
             if (panel.classList.contains('open')) { closeCustomPanel(); return; }
-            // Position the floating panel to line up with the tree canvas
-            const stage = document.getElementById('canvas-area');
-            if (stage) {
-                const r = stage.getBoundingClientRect();
-                panel.style.top = (r.top + 12) + 'px';   // align below the toolbar; CSS handles bottom:16px
-            }
             panel.classList.add('open');
-            const btn = document.getElementById('custom-toggle-btn');
+            document.querySelector('main').classList.add('custom-open');
+            const btn = byId('custom-toggle-btn');
             if (btn) btn.classList.add('active');
+            scheduleRender();
         }
         function closeCustomPanel() {
             const panel = document.querySelector('.properties-panel');
             if (panel) panel.classList.remove('open');
-            const btn = document.getElementById('custom-toggle-btn');
+            const main = document.querySelector('main');
+            if (main) main.classList.remove('custom-open');
+            const btn = byId('custom-toggle-btn');
             if (btn) btn.classList.remove('active');
+            scheduleRender();
         }
 
         // ─── Background colour (also captured by the SVG export) ───────────────
         function setBackgroundColor(color) {
             pushUndoCoalesced('bg');
             window.MyTreesViz.backgroundColor = color;
-            const ws = document.getElementById('canvas-area');
+            const ws = byId('canvas-area');
             if (ws) ws.style.background = color;
-            const svg = document.getElementById('tree-svg');
-            if (svg && window.MyTreesViz.tree) window.MyTreesViz.render(svg);
+            scheduleRender();
         }
 
-        // Restore every customization (style, labels, markers, background, scale) to defaults
+        // Restaura todo o estilo (ramos, rótulos, marcadores, fundo, escala).
+        // A topologia escolhida e as edições da árvore são mantidas.
         function resetCustomization() {
             if (!window.MyTreesViz.tree) return;
             pushUndo();
-            const V = window.MyTreesViz;
-            V.backgroundColor = '#ffffff';
-            V.nodeStyles.clear();
-            V.tipMarkers = { show: false, shape: 'circle', color: '#0f4c64', size: 4 };
-            V.showScaleBar = false;
-            V.widthScale = 1.0; V.heightScale = 1.0; V.labelSizeScale = 1.0;
-            V.layout = 'rectangular-phylogram';
-            V.selectedNode = null;
-            V.labelsConfig.showTaxa = true;  V.labelsConfig.taxaColor = '#0f4c64'; V.labelsConfig.taxaSize = 12; V.labelsConfig.taxaFont = 'Inter';
-            V.labelsConfig.showBootstrap = false; V.labelsConfig.bootstrapColor = '#2b9e9e'; V.labelsConfig.bootstrapSize = 10;
-            V.labelsConfig.showBranchLength = false; V.labelsConfig.branchLengthColor = '#5b7083'; V.labelsConfig.branchLengthSize = 9;
-
-            const setV = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
-            const setC = (id, v) => { const e = document.getElementById(id); if (e) e.checked = v; };
-            setV('bg-color', '#ffffff');
-            setC('toggle-taxa', true); setV('taxa-color', '#0f4c64'); setV('taxa-font', 'Inter');
-            setC('toggle-bootstrap', false); setV('bootstrap-color', '#2b9e9e'); setV('bootstrap-size', '10');
-            setC('toggle-branch-len', false); setV('branch-len-color', '#5b7083'); setV('branch-len-size', '9');
-            setC('toggle-tips', false); setV('tip-shape', 'circle'); setV('tip-color', '#0f4c64'); setV('tip-size', '4');
-            setC('toggle-scalebar', false);
-            setV('scale-x', '1.0'); setV('scale-y', '1.0');
-            const vx = document.getElementById('val-scale-x'); if (vx) vx.textContent = '1.00';
-            const vy = document.getElementById('val-scale-y'); if (vy) vy.textContent = '1.00';
-
-            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            const rb = document.getElementById('btn-layout-rect-phy'); if (rb) rb.classList.add('active');
-            const ws = document.getElementById('canvas-area'); if (ws) ws.style.background = '';
-
-            const svg = document.getElementById('tree-svg');
-            if (svg) V.render(svg);
+            window.MyTreesViz.resetStyle();
+            const ws = byId('canvas-area'); if (ws) ws.style.background = '';
+            syncControlsFromViz();
+            scheduleRender();
         }
+
+        // Árvore nova: zera o histórico e devolve os controles ao estado atual
+        function onNewTreeLoaded() {
+            undoStack.length = 0;
+            _undoCoalesceKey = null;
+            updateUndoBtn();
+            syncControlsFromViz();
+            refreshSelectionPanel(null);
+        }
+
+        window.addEventListener('resize', scheduleRender);
+
+        // Ctrl + roda do mouse = zoom (como no FigTree)
+        document.addEventListener('DOMContentLoaded', () => {
+            const area = byId('canvas-area');
+            if (!area) return;
+            area.addEventListener('wheel', (e) => {
+                if (!(e.ctrlKey || e.metaKey) || !window.MyTreesViz.tree) return;
+                e.preventDefault();
+                zoomTree(e.deltaY < 0 ? 0.1 : -0.1);
+            }, { passive: false });
+        });
 
         // ─── Undo (Ctrl+Z + botao) ─────────────────────────────────────────────
         const undoStack = [];
@@ -2277,33 +3006,51 @@
             syncControlsFromViz();
             updateUndoBtn();
         }
+        // Copia o estado do motor para TODOS os controles (após Desfazer,
+        // Restaurar padrão, Estilo FigTree ou árvore nova)
         function syncControlsFromViz() {
-            const V = window.MyTreesViz;
-            const sx = document.getElementById('scale-x'), sy = document.getElementById('scale-y');
-            if (sx) { sx.value = V.widthScale; document.getElementById('val-scale-x').textContent = (+V.widthScale).toFixed(2); }
-            if (sy) { sy.value = V.heightScale; document.getElementById('val-scale-y').textContent = (+V.heightScale).toFixed(2); }
-            const bg = document.getElementById('bg-color'); if (bg && V.backgroundColor) bg.value = V.backgroundColor;
-            const tc = document.getElementById('taxa-color'); if (tc && V.labelsConfig.taxaColor) tc.value = V.labelsConfig.taxaColor;
-            const tt = document.getElementById('toggle-taxa'); if (tt) tt.checked = V.labelsConfig.showTaxa;
-            const tb = document.getElementById('toggle-bootstrap'); if (tb) tb.checked = V.labelsConfig.showBootstrap;
-            const fontSelect = document.getElementById('taxa-font'); if (fontSelect && V.labelsConfig.taxaFont) fontSelect.value = V.labelsConfig.taxaFont;
-            
-            const tat = document.getElementById('toggle-align-tips'); if (tat && V.alignTipLabels !== undefined) tat.checked = V.alignTipLabels;
-            const tgl = document.getElementById('toggle-guide-lines'); if (tgl && V.showGuideLines !== undefined) tgl.checked = V.showGuideLines;
-            const tit = document.getElementById('toggle-italic-taxa'); if (tit && V.italicTaxa !== undefined) tit.checked = V.italicTaxa;
-            const tct = document.getElementById('toggle-clean-taxa'); if (tct && V.cleanTaxaNames !== undefined) tct.checked = V.cleanTaxaNames;
-            const tnd = document.getElementById('toggle-node-dots'); if (tnd && V.showNodeDots !== undefined) tnd.checked = V.showNodeDots;
+            const V = window.MyTreesViz, c = V.labelsConfig;
+            const setV = (id, v) => { const e = byId(id); if (e && v !== undefined && v !== null) e.value = v; };
+            const setC = (id, v) => { const e = byId(id); if (e) e.checked = !!v; };
+            const hex = (v, fb) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : fb;
 
-            // Sync layout buttons
-            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            let activeBtnId = 'btn-layout-rect-clad';
-            if (V.layout === 'rectangular-phylogram') activeBtnId = 'btn-layout-rect-phy';
-            else if (V.layout === 'rectangular-cladogram') activeBtnId = 'btn-layout-rect-clad';
-            else if (V.layout === 'slanted-cladogram') activeBtnId = 'btn-layout-slanted-clad';
-            else if (V.layout === 'circular-phylogram') activeBtnId = 'btn-layout-circ-phy';
-            else if (V.layout === 'circular-cladogram') activeBtnId = 'btn-layout-circ-clad';
-            const activeBtn = document.getElementById(activeBtnId);
-            if (activeBtn) activeBtn.classList.add('active');
+            setV('scale-x', V.widthScale); setV('scale-y', V.heightScale);
+            setV('bg-color', hex(V.backgroundColor, '#ffffff'));
+            setV('all-branch-color', hex(V.defaultBranchColor, '#111111'));
+            setV('all-branch-width', V.defaultBranchWidth);
+            setV('root-stem', V.rootStemLength);
+
+            setC('toggle-taxa', c.showTaxa);
+            setV('taxa-font', c.taxaFont); setV('taxa-color', hex(c.taxaColor, '#111111')); setV('taxa-size', c.taxaSize);
+            setC('toggle-align-tips', V.alignTipLabels); setC('toggle-guide-lines', V.showGuideLines);
+            setC('toggle-italic-taxa', V.italicTaxa); setC('toggle-clean-taxa', V.cleanTaxaNames);
+            setC('toggle-node-dots', V.showNodeDots);
+            setC('toggle-bootstrap', c.showBootstrap);
+            setV('bootstrap-size', c.bootstrapSize); setV('bootstrap-color', hex(c.bootstrapColor, '#111111'));
+            setC('toggle-branch-len', c.showBranchLength);
+            setV('branch-len-size', c.branchLengthSize); setV('branch-len-color', hex(c.branchLengthColor, '#555555'));
+
+            setC('toggle-tips', V.tipMarkers.show); setV('tip-shape', V.tipMarkers.shape);
+            setV('tip-color', hex(V.tipMarkers.color, '#111111')); setV('tip-size', V.tipMarkers.size);
+            setC('toggle-scalebar', V.showScaleBar);
+
+            const ws = byId('canvas-area');
+            if (ws) ws.style.background = (V.backgroundColor && V.backgroundColor !== '#ffffff') ? V.backgroundColor : '';
+            syncLayoutButtons();
+            refreshSelectionPanel(V.selectedNode);
+        }
+
+        function syncLayoutButtons() {
+            const ids = {
+                'rectangular-phylogram': 'btn-layout-rect-phy',
+                'rectangular-cladogram': 'btn-layout-rect-clad',
+                'slanted-cladogram': 'btn-layout-slanted-clad',
+                'circular-phylogram': 'btn-layout-circ-phy',
+                'circular-cladogram': 'btn-layout-circ-clad'
+            };
+            Object.values(ids).forEach(id => { const b = byId(id); if (b) b.classList.remove('active'); });
+            const b = byId(ids[window.MyTreesViz.layout]);
+            if (b) b.classList.add('active');
         }
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -2313,169 +3060,6 @@
                 undoLastChange();
             }
         });
-        let selectedMatrixIndex = -1;
-
-        function makeMatrixEditable() {
-            const cells = document.querySelectorAll('#matrix-heatmap-grid td, #matrix-heatmap-grid th');
-            if (cells.length === 0) return;
-            cells.forEach(c => {
-                c.setAttribute('contenteditable', 'true');
-                c.style.cursor = 'text';
-            });
-            
-            const table = document.getElementById('matrix-table');
-            if (table && !table.dataset.editableBound) {
-                table.dataset.editableBound = "true";
-                table.addEventListener('click', (e) => {
-                    if (e.target.tagName === 'TD' || e.target.tagName === 'TH') {
-                        selectedMatrixIndex = e.target.cellIndex;
-                        if (selectedMatrixIndex === 0) {
-                            selectedMatrixIndex = e.target.parentElement.rowIndex;
-                        }
-                        if (selectedMatrixIndex === 0) return; // Top-left corner clicked
-                        
-                        document.querySelectorAll('.matrix-selected').forEach(el => el.classList.remove('matrix-selected'));
-                        e.target.classList.add('matrix-selected'); // Apenas a célula clicada!
-                    }
-                });
-            }
-
-            const tb = document.getElementById('matrix-edit-toolbar');
-            if(tb) tb.style.display = 'flex';
-            
-            const btnSync = document.getElementById('btn-sync-matrix');
-            if(btnSync) btnSync.style.display = 'inline-block';
-            const btnEdit = document.getElementById('btn-edit-matrix');
-            if(btnEdit) btnEdit.style.display = 'none';
-        }
-
-        function createEmptyMatrix() {
-            const size = 3;
-            let html = '<table class="matrix-table" id="matrix-table"><tr><th>Táxon</th>';
-            for (let i=0; i<size; i++) html += `<th>Seq_${i+1}</th>`;
-            html += '</tr>';
-            for (let i=0; i<size; i++) {
-                html += `<tr><th class="matrix-row-label">Seq_${i+1}</th>`;
-                for (let j=0; j<size; j++) html += `<td>${i===j ? '0.000' : '0.000'}</td>`;
-                html += '</tr>';
-            }
-            html += '</table>';
-            document.getElementById('matrix-heatmap-grid').innerHTML = html;
-            makeMatrixEditable();
-        }
-
-        let matrixUndoStack = [];
-        let _lastMatrixFocusState = null;
-        
-        document.addEventListener('DOMContentLoaded', () => {
-            const grid = document.getElementById('matrix-heatmap-grid');
-            if (grid) {
-                grid.addEventListener('focusin', (e) => {
-                    if ((e.target.tagName === 'TD' || e.target.tagName === 'TH') && e.target.isContentEditable) {
-                        const table = document.getElementById('matrix-table');
-                        if (table) _lastMatrixFocusState = table.outerHTML;
-                    }
-                });
-                grid.addEventListener('input', (e) => {
-                    if (e.target.tagName === 'TD' || e.target.tagName === 'TH') {
-                        if (_lastMatrixFocusState) {
-                            matrixUndoStack.push(_lastMatrixFocusState);
-                            if (matrixUndoStack.length > 50) matrixUndoStack.shift();
-                            _lastMatrixFocusState = null;
-                        }
-                    }
-                });
-            }
-        });
-        
-        function pushMatrixUndo() {
-            const table = document.getElementById('matrix-table');
-            if (table) {
-                matrixUndoStack.push(table.outerHTML);
-                if (matrixUndoStack.length > 50) matrixUndoStack.shift();
-            }
-        }
-        
-        function popMatrixUndo() {
-            if (matrixUndoStack.length === 0) return;
-            const prevHtml = matrixUndoStack.pop();
-            const container = document.getElementById('matrix-heatmap-grid');
-            if (container) {
-                container.innerHTML = prevHtml;
-                makeMatrixEditable();
-            }
-        }
-
-        function addMatrixTaxon() {
-            pushMatrixUndo();
-            const table = document.getElementById('matrix-table');
-            if(!table) return;
-            const rows = Array.from(table.querySelectorAll('tr'));
-            if(rows.length === 0) return;
-            
-            let insertIdx = rows.length;
-            if (selectedMatrixIndex > 0 && selectedMatrixIndex < rows.length) {
-                insertIdx = selectedMatrixIndex + 1;
-            }
-            
-            const th = document.createElement('th');
-            th.textContent = `Novo_Táxon`;
-            th.setAttribute('contenteditable', 'true');
-            rows[0].insertBefore(th, rows[0].children[insertIdx] || null);
-            
-            for(let i=1; i<rows.length; i++) {
-                const td = document.createElement('td');
-                td.textContent = '0.000';
-                td.setAttribute('contenteditable', 'true');
-                rows[i].insertBefore(td, rows[i].children[insertIdx] || null);
-            }
-            
-            const newRow = document.createElement('tr');
-            const rowHeader = document.createElement('td'); // Fixed: use td instead of th for row label
-            rowHeader.className = 'matrix-row-label';
-            rowHeader.textContent = `Novo_Táxon`;
-            rowHeader.setAttribute('contenteditable', 'true');
-            newRow.appendChild(rowHeader);
-            
-            const newColCount = rows[0].children.length;
-            for(let i=1; i<newColCount; i++) {
-                const td = document.createElement('td');
-                td.textContent = '0.000';
-                td.setAttribute('contenteditable', 'true');
-                newRow.appendChild(td);
-            }
-            
-            if (insertIdx < rows.length) {
-                rows[insertIdx].parentElement.insertBefore(newRow, rows[insertIdx]);
-            } else {
-                rows[0].parentElement.appendChild(newRow);
-            }
-            makeMatrixEditable(); // Re-bind cells
-        }
-
-        function removeMatrixTaxon() {
-            pushMatrixUndo();
-            const table = document.getElementById('matrix-table');
-            if(!table) return;
-            const rows = Array.from(table.querySelectorAll('tr'));
-            if(rows.length <= 3) return; 
-            
-            let removeIdx = rows.length - 1;
-            if (selectedMatrixIndex > 0 && selectedMatrixIndex < rows.length) {
-                removeIdx = selectedMatrixIndex;
-            }
-            
-            rows[removeIdx].remove(); // Safely remove directly from DOM
-            
-            const remainingRows = table.querySelectorAll('tr');
-            remainingRows.forEach(r => {
-                if (r.children[removeIdx]) r.children[removeIdx].remove();
-            });
-            
-            selectedMatrixIndex = -1;
-            document.querySelectorAll('.matrix-selected').forEach(el => el.classList.remove('matrix-selected'));
-        }
-
         function zoomTree(amount) {
             const sx = document.getElementById('scale-x');
             const sy = document.getElementById('scale-y');
@@ -2505,12 +3089,12 @@
 
     <!-- ─── Full-screen Matriz view ─────────────────────────────────────────── -->
     <section class="fullscreen-view" id="view-matriz" style="padding: 0; overflow: hidden;">
-        <div style="display: grid; grid-template-columns: 320px 1fr; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 56px); width: 100%;">
-            <!-- Sidebar Controls (Same structure as Workspace) -->
-            <section class="sidebar" style="border-right: 1px solid var(--border-light);">
+        <div class="mx-layout">
+            <!-- Barra lateral: entrada e geração -->
+            <section class="sidebar mx-sidebar">
                 <div class="accordion-section active">
                     <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span>Entrada de Dados</span>
+                        <span>Gerar Matriz</span>
                         <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                     </button>
                     <div class="accordion-content">
@@ -2518,65 +3102,85 @@
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line>
                             </svg>
-                            <span>Solte FASTA / PHYLIP / CSV</span>
+                            <span>Solte FASTA / PHYLIP / NEXUS / CSV</span>
                             <input type="file" id="matriz-file" style="display:none" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt,.nex,.nexus,.tnt">
                         </div>
                         <div class="form-group">
-                            <textarea id="matriz-input" placeholder="Cole sequências (FASTA/PHYLIP) para calcular as distâncias, ou cole uma matriz pronta (CSV/PHYLIP)." style="min-height: 120px; font-family: monospace; font-size: 11px;"></textarea>
+                            <label for="matriz-input">Dados</label>
+                            <textarea id="matriz-input" class="mx-textarea" placeholder="Cole sequências (FASTA/PHYLIP), uma matriz de caracteres morfológicos ou uma matriz de distâncias pronta (CSV/PHYLIP)."></textarea>
                         </div>
+
                         <div class="form-group">
+                            <label>Tipo de matriz</label>
+                            <div class="mx-segmented" role="radiogroup" aria-label="Tipo de matriz">
+                                <button type="button" class="active" data-kind="distance" role="radio" aria-checked="true" onclick="setMatrixKind('distance')">Distâncias</button>
+                                <button type="button" data-kind="character" role="radio" aria-checked="false" onclick="setMatrixKind('character')">Caracteres</button>
+                            </div>
+                        </div>
+
+                        <div class="form-group" id="matriz-model-group">
                             <label for="matriz-model">Modelo de distância</label>
                             <select id="matriz-model">
-                                <optgroup label="─── Dados Morfológicos / Discretos ───">
-                                    <option value="none">Hamming (Morfológico) — sem modelo molecular</option>
+                                <optgroup label="Dados morfológicos / discretos">
+                                    <option value="none">Hamming (sem modelo molecular)</option>
                                 </optgroup>
-                                <optgroup label="─── Dados Moleculares (DNA/RNA) ───">
+                                <optgroup label="Dados moleculares (DNA/RNA)">
+                                    <option value="p-distance">p-distância (sem correção)</option>
                                     <option value="JC69">Jukes-Cantor (JC69)</option>
-                                    <option value="K2P" selected>Kimura 2-Parâmetros (K2P)</option>
+                                    <option value="K2P" selected>Kimura 2-parâmetros (K2P)</option>
                                     <option value="F84">Felsenstein 1984 (F84)</option>
+                                    <option value="TN93">Tamura-Nei 1993 (TN93)</option>
                                     <option value="LogDet">LogDet / Paralinear</option>
-                                    <option value="p-distance">p-distância</option>
                                 </optgroup>
                             </select>
+                            <span class="input-helper" id="matriz-model-help">Modelos moleculares usam só sítios com A, C, G ou T nas duas sequências (gaps, N e ambíguos são ignorados).</span>
                         </div>
-                        <button class="btn btn-primary" style="margin-bottom: 8px; width: 100%;" onclick="computeMatrixView('distance')">Matriz de distância</button>
-                        <button class="btn btn-secondary" style="margin-bottom: 12px; width: 100%;" onclick="computeMatrixView('character')">Matriz de caracteres</button>
-                        
-                        <div style="display: flex; gap: 8px; flex-direction: column; padding-top: 12px; border-top: 1px solid var(--border-light);">
-                            <button class="btn btn-secondary" onclick="createEmptyMatrix()">Criar matriz vazia</button>
-                        </div>
-                        <span class="input-helper" id="matriz-msg" style="margin-top: 12px; display: block;">A matriz da última árvore construída também aparece aqui.</span>
+
+                        <button class="btn btn-primary mx-full" onclick="computeMatrixView()">Gerar matriz</button>
+                        <button class="btn btn-secondary mx-full" onclick="createEmptyMatrix()">Nova matriz em branco</button>
+
+                        <div class="mx-status" id="matriz-msg" role="status" aria-live="polite">A matriz da última árvore construída também aparece aqui.</div>
                     </div>
                 </div>
             </section>
 
-            <!-- Main Viewport for Matrix -->
-            <section class="viewport-container" style="padding: 24px; overflow: auto; background: var(--bg-primary);">
-                <div class="view-head" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
-                    <h2 class="view-title" style="margin: 0;">Matriz</h2>
-                    <div style="display: flex; gap: 15px; align-items: center;">
-                        <button id="btn-edit-matrix" class="btn btn-secondary btn-sm" style="display: none; padding: 6px 12px;" onclick="makeMatrixEditable()">✏️ Editar Matriz</button>
-                        <button id="btn-sync-matrix" class="btn btn-primary btn-sm" style="display: none; padding: 6px 12px;" onclick="syncMatrixAndRecalculate()">Salvar e Recalcular</button>
-                        <div class="export-btn-row" style="margin-top: 0;">
-                            <span class="export-label">Exportar:</span>
-                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('csv')">CSV</button>
-                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('phylip')">PHYLIP</button>
-                            <button class="btn btn-secondary btn-sm" onclick="exportMatrix('nexus')">NEXUS</button>
+            <!-- Área principal -->
+            <section class="mx-main">
+                <div class="mx-head mx-panel">
+                    <div class="mx-head-info">
+                        <h2 class="view-title" id="mx-title">Matriz</h2>
+                        <p class="view-sub" id="mx-subtitle"></p>
+                    </div>
+                    <div class="mx-actions">
+                        <button id="btn-edit-matrix" class="btn btn-secondary btn-sm mx-edit-btn" onclick="toggleMatrixEdit()" disabled><span>Editar</span></button>
+                        <button id="btn-sync-matrix" class="btn btn-primary btn-sm" onclick="syncMatrixAndRecalculate()" disabled>Gerar árvore com esta matriz</button>
+                        <div class="mx-export" id="mx-export">
+                            <span class="mx-export-label">Exportar</span>
+                            <div id="mx-export-buttons" class="mx-export-buttons"></div>
                         </div>
                     </div>
                 </div>
-                <style>
-                    .matrix-selected { background-color: rgba(43, 158, 158, 0.2) !important; outline: 1px solid var(--accent-teal); }
-                </style>
-                <div id="matrix-edit-toolbar" style="display: none; gap: 8px; margin-bottom: 12px; justify-content: flex-start;">
-                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="addMatrixTaxon()">➕ Adicionar Táxon</button>
-                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="removeMatrixTaxon()">➖ Remover Táxon</button>
-                    <button class="btn btn-secondary btn-sm" style="width: auto; padding: 6px 12px;" onclick="popMatrixUndo()">↩️ Desfazer</button>
-                </div>
-                <div class="matrix-editor-container" style="max-height: calc(100vh - 120px); max-width: 100%; overflow: auto; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-secondary);">
-                    <div class="heatmap-container" id="matrix-heatmap-grid" style="padding: 16px; border: none; box-shadow: none;">
-                        <span class="muted-note">Cole ou suba dados e clique em "Calcular matriz".</span>
+
+                <div class="mx-stats" id="mx-chips"></div>
+
+                <div class="mx-toolbar mx-panel" id="matrix-edit-toolbar" hidden>
+                    <span class="mx-toolbar-title">Edição</span>
+                    <div class="mx-toolbar-group">
+                        <button class="btn btn-secondary btn-sm" onclick="addMatrixTaxon()" title="Adiciona um táxon abaixo do selecionado">Adicionar táxon</button>
+                        <button class="btn btn-secondary btn-sm" onclick="removeMatrixTaxon()" title="Remove o táxon selecionado">Remover táxon</button>
+                        <span class="mx-char-only">
+                            <button class="btn btn-secondary btn-sm" onclick="addMatrixCharacter()" title="Adiciona um caractere à direita do selecionado">Adicionar caractere</button>
+                            <button class="btn btn-secondary btn-sm" onclick="removeMatrixCharacter()" title="Remove o caractere selecionado">Remover caractere</button>
+                        </span>
+                        <button class="btn btn-secondary btn-sm" id="btn-matrix-undo" onclick="popMatrixUndo()" title="Desfazer a última edição" disabled>Desfazer</button>
                     </div>
+                    <p class="mx-toolbar-hint" id="mx-edit-hint" hidden></p>
+                </div>
+                <div class="mx-card">
+                    <div class="mx-scroll" id="matrix-heatmap-grid">
+                        <div class="mx-empty"><p>Cole ou carregue dados na barra lateral e clique em <strong>Gerar matriz</strong>.</p></div>
+                    </div>
+                    <div class="mx-legend" id="mx-legend" hidden></div>
                 </div>
             </section>
         </div>
@@ -2615,23 +3219,20 @@
                         <div id="div-parsimony">Parsimônia (Fitch): <span class="highlight" id="stat-parsimony-score">-</span></div>
                         <div id="div-consistency">Índice de Consistência (CI): <span class="highlight" id="stat-ci-score">-</span></div>
                         <div id="div-retention">Índice de Retenção (RI): <span class="highlight" id="stat-ri-score">-</span></div>
-                        <div id="div-likelihood">Verossimilhança (LogL): <span class="highlight" id="stat-likelihood-score">-</span></div>
+                        <div id="div-rc">Consistência Reescalonada (RC): <span class="highlight" id="stat-rc-score">-</span></div>
+                        <div id="div-hi">Índice de Homoplasia (HI): <span class="highlight" id="stat-hi-score">-</span></div>
+                        <div id="div-ci-inf" title="CI calculado só com os caracteres informativos para parcimônia (como no PAUP*)">CI sem não informativos: <span class="highlight" id="stat-ci-inf-score">-</span></div>
+                        <div id="div-likelihood">Verossimilhança (lnL): <span class="highlight" id="stat-likelihood-score">-</span></div>
+                        <div id="div-ml-model" title="Modelo usado na verossimilhança, com os parâmetros estimados (ramos e parâmetros otimizados na topologia final)">Modelo da lnL: <span class="highlight" id="stat-ml-model">-</span></div>
+                        <div id="div-ic" title="Critérios de informação: menor valor = melhor ajuste, penalizando o nº de parâmetros">AIC / AICc / BIC: <span class="highlight" id="stat-ic-score">-</span></div>
+                        <div id="div-dist-fit">Ajuste às distâncias: <span class="highlight" id="stat-dist-fit">-</span></div>
                     </div>
                 </div>
 
                 <div class="stat-card" id="card-support">
-                    <label>Suporte dos Ramos (Bootstrap)</label>
+                    <label id="support-card-title">Suporte dos Ramos (Bootstrap)</label>
                     <div class="support-list" id="support-list">
                         <span class="muted-note">Rode a análise com bootstrap para ver o suporte de cada clado.</span>
-                    </div>
-                </div>
-
-                <div class="stat-card" id="card-ai">
-                    <label>Interpretação por IA</label>
-                    <div class="ai-box">
-                        <p style="font-size:13px;color:var(--text-secondary);margin:0;">Peça uma leitura automática dos resultados (suporte, distâncias e topologia).</p>
-                        <button class="btn btn-primary btn-sm" onclick="askAIInterpretation()">Pedir interpretação à IA</button>
-                        <div class="ai-result" id="ai-result">A interpretação aparecerá aqui.</div>
                     </div>
                 </div>
             </div>
@@ -2640,47 +3241,84 @@
 
     <!-- ─── Full-screen IA view ───────────────────────────────────────────── -->
     <section class="fullscreen-view" id="view-ia" style="padding: 0; overflow: hidden;">
-        <div style="display: grid; grid-template-columns: 320px 1fr; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 56px); width: 100%;">
+        <div class="ia-layout">
             
             <!-- Sidebar Controls (PubMed) -->
-            <section class="sidebar" style="border-right: 1px solid var(--border-light); display: flex; flex-direction: column;">
+            <section class="sidebar" style="border-right: 1px solid var(--border-light); display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;">
                 <style>
-                    .flex-accordion.active { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-                    .flex-accordion:not(.active) { flex: 0; display: block; }
-                    .flex-accordion .accordion-content { flex: 1; overflow: hidden; }
+                    #view-ia .sidebar > * { flex-shrink: 0; }
+
+                    /* ── Período (dentro da busca manual) ── */
+                    .lit-range { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
+                    .lit-range span { font-size: 12px; color: rgba(255, 255, 255, 0.75); }
+                    .lit-range input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+                    .lit-range input::-webkit-outer-spin-button, .lit-range input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+                    .lit-range-msg { font-size: 11.5px; color: #ffd38a; }
+                    .lit-range-msg:empty { display: none; }
+                    /* ── Bibliografia ── */
+                    .lit-section { flex: 1 1 auto !important; min-height: 260px; display: flex; flex-direction: column; overflow: hidden; }
+                    .lit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 10px 20px; flex-shrink: 0; }
+                    .lit-head h3 { margin: 0; font: 600 13px var(--font-heading); letter-spacing: .03em; color: #ffffff; }
+                    .lit-search-btn {
+                        width: 30px; height: 30px; padding: 0;
+                        display: grid; place-items: center;
+                        border: 1px solid transparent; border-radius: 6px;
+                        background: transparent; color: rgba(255, 255, 255, 0.85);
+                        cursor: pointer;
+                        transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+                    }
+                    .lit-search-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+                    .lit-search-btn:focus-visible { outline: none; border-color: rgba(255, 255, 255, 0.7); }
+                    .lit-search-btn.active { background: #ffffff; color: var(--panel-green); }
+                    html[data-theme='dark'] .lit-head h3 { color: var(--text-primary); }
+                    html[data-theme='dark'] .lit-search-btn { color: var(--text-secondary); }
+                    html[data-theme='dark'] .lit-search-btn.active { background: var(--accent-teal); color: #ffffff; }
+
+                    .lit-search { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 20px 14px; }
+                    .lit-search input { width: 100%; }
+                    .lit-search-row { display: flex; gap: 8px; }
+                    .lit-search-row select { min-width: 0; }
+                    #lit-period-select { width: 100%; }
+                    #pubmed-limit-select { flex: 1 1 auto; width: auto; }
+                    #view-ia button.lit-search-go { flex: 0 0 auto; width: auto; padding: 8px 20px; }
+                    .lit-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 20px 10px; }
+                    .lit-body .input-helper { font-size: 12.5px; margin-bottom: 12px; flex-shrink: 0; }
+                    #pubmed-results { min-height: 0; }
                 </style>
-                <div class="accordion-section active flex-accordion">
-                    <button class="accordion-header" onclick="toggleAccordion(this)" style="flex-shrink: 0;">
-                        <span>Bibliografia Sugerida</span>
-                        <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
-                    <div class="accordion-content" style="padding-bottom: 10px;">
-                        <p style="font-size: 13px; margin-bottom: 15px;" class="input-helper">Artigos do EuropePMC encontrados pela Inteligência Artificial.</p>
+
+                <!-- Bibliografia -->
+                <div class="lit-section" id="lit-section">
+                    <div class="lit-head">
+                        <h3>Bibliografia Sugerida</h3>
+                        <button type="button" class="lit-search-btn" id="lit-search-btn" onclick="toggleLitSearch()" title="Buscar artigos" aria-label="Buscar artigos" aria-expanded="false" aria-controls="lit-search">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20.5" y1="20.5" x2="16" y2="16"></line></svg>
+                        </button>
+                    </div>
+                    <div class="lit-search" id="lit-search" hidden>
+                        <input type="text" id="pubmed-search-input" placeholder="Termos específicos..." onkeydown="if(event.key === 'Enter') executePubMedSearch(); if(event.key === 'Escape') toggleLitSearch(false);">
+                        <select id="lit-period-select" title="Período de publicação" aria-label="Período de publicação" onchange="onLitPeriodChange()"></select>
+                        <div class="lit-range" id="lit-range" hidden>
+                            <input type="number" id="lit-year-from" inputmode="numeric" placeholder="De" aria-label="Ano inicial" onkeydown="if(event.key==='Enter') executePubMedSearch()">
+                            <span>até</span>
+                            <input type="number" id="lit-year-to" inputmode="numeric" placeholder="Até" aria-label="Ano final" onkeydown="if(event.key==='Enter') executePubMedSearch()">
+                        </div>
+                        <div class="lit-range-msg" id="lit-range-msg" role="status" aria-live="polite"></div>
+                        <div class="lit-search-row">
+                            <select id="pubmed-limit-select" title="Quantidade de artigos" aria-label="Quantidade de artigos">
+                                <option value="5">5 artigos</option>
+                                <option value="10" selected>10 artigos</option>
+                                <option value="20">20 artigos</option>
+                                <option value="50">50 artigos</option>
+                            </select>
+                            <button class="btn btn-primary lit-search-go" onclick="executePubMedSearch()">Buscar</button>
+                        </div>
+                    </div>
+                    <div class="lit-body">
+                        <p class="input-helper">Artigos do OpenAlex (todas as áreas da ciência) relacionados aos táxons e aos temas da análise.</p>
                         <div id="pubmed-loading" style="display:none; text-align: center; color: var(--text-muted); margin-bottom: 15px; font-weight: 500; flex-shrink: 0;">Analisando dados e buscando literatura...</div>
                         <div id="pubmed-results" style="display: flex; flex-direction: column; gap: 15px; overflow-y: auto; flex-grow: 1; padding-right: 5px;">
                             <div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 12px; font-style: italic;">
-                                Clique em "Analisar Resultados" no chat para ver os artigos científicos sugeridos.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="accordion-section active" style="flex-shrink: 0; border-top: 1px solid var(--border-light);">
-                    <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span>Busca Manual</span>
-                        <svg class="accordion-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
-                    <div class="accordion-content" style="padding: 10px 20px 20px 20px;">
-                        <div class="form-group" style="padding-top: 5px; margin: 0;">
-                            <input type="text" id="pubmed-search-input" placeholder="Termos específicos..." onkeypress="if(event.key === 'Enter') executePubMedSearch()" style="width: 100%; margin-bottom: 10px;">
-                            <div style="display: flex; gap: 10px;">
-                                <select id="pubmed-limit-select" style="flex: 1;">
-                                    <option value="5">5</option>
-                                    <option value="10" selected>10</option>
-                                    <option value="20">20</option>
-                                    <option value="50">50</option>
-                                </select>
-                                <button class="btn btn-primary" style="flex: 1;" onclick="executePubMedSearch()">Buscar</button>
+                                Use a lupa acima para buscar ou clique em "Analisar Resultados" no chat para ver artigos sugeridos.
                             </div>
                         </div>
                     </div>
@@ -2693,17 +3331,21 @@
                     <h2 class="view-title" style="margin: 0;">Inteligência Artificial Interativa</h2>
                 </div>
                 
-                <div class="chat-container" style="flex-grow: 1; height: 100%; max-width: none;">
+                <div class="chat-container">
                     <div class="chat-history" id="chat-history">
                         <div class="chat-bubble ai">
-                            <strong>Llama-3 Biologist:</strong> Olá! Clique no botão abaixo para eu gerar uma interpretação completa da sua filogenia, ou digite uma pergunta específica na caixa de texto.
+                            <strong>Assistente MyTrees:</strong> Olá! Clique no botão abaixo para eu gerar uma interpretação completa da sua filogenia, ou digite uma pergunta específica na caixa de texto.
                         </div>
                     </div>
-                    <div id="gemini-loading" style="display:none; color: var(--accent-teal); font-weight: bold; margin-bottom: 10px;">A IA está pensando... isso pode levar alguns segundos.</div>
-                    <div class="chat-input-area">
-                        <button class="btn btn-primary" onclick="askGeminiInterpretation(true)" id="btn-ask-ia" style="height: auto; padding: 10px 15px; font-size: 13px;">Analisar Resultados</button>
-                        <textarea id="chat-input-text" placeholder="Faça uma pergunta sobre a evolução, topologia ou agrupamento de espécies... (Pressione Ctrl+Enter para enviar)"></textarea>
-                        <button class="btn btn-primary" onclick="sendChatMessage()" id="btn-send-chat" style="height: auto; padding: 10px 15px; font-size: 13px;">Enviar</button>
+                    <div id="gemini-loading" style="display:none; flex-shrink: 0; color: var(--accent-teal); font-weight: bold; margin-bottom: 10px;">A IA está pensando... isso pode levar alguns segundos.</div>
+                    <div class="chat-composer">
+                        <label for="chat-input-text" class="sr-only">Pergunta para a IA</label>
+                        <textarea id="chat-input-text" rows="2" placeholder="Pergunte sobre a evolução, a topologia ou os agrupamentos de espécies..."></textarea>
+                        <div class="chat-composer-bar">
+                            <span class="chat-hint">Ctrl+Enter para enviar</span>
+                            <button class="btn btn-secondary" onclick="askGeminiInterpretation(true)" id="btn-ask-ia">Analisar Resultados</button>
+                            <button class="btn btn-primary" onclick="sendChatMessage()" id="btn-send-chat">Enviar</button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -2731,7 +3373,7 @@
             <li>Escolha o <strong>modelo de distância</strong> e o <strong>método de reconstrução</strong> (e, se quiser, o bootstrap).</li>
             <li>Clique em <strong>Construir Árvore</strong>.</li>
           </ul>
-          <p>O tipo de entrada é detectado automaticamente — não há seletor de formato.</p>
+          <p>O tipo de entrada é detectado automaticamente, então não há seletor de formato.</p>
 
           <h3>Formatos aceitos</h3>
           <p>FASTA, PHYLIP (alinhamento ou matriz), CSV (matriz de distâncias) e Newick (árvore pronta).</p>
@@ -2747,44 +3389,47 @@ Gorila,0.124,0.118,0</pre>
 
           <h3>Modelos de distância</h3>
           <ul>
-            <li><strong>p-distância</strong> — proporção de sítios diferentes, sem correção.</li>
-            <li><strong>JC69</strong> — Jukes-Cantor, taxas iguais entre bases.</li>
-            <li><strong>K2P</strong> — Kimura 2 parâmetros, separa transições de transversões.</li>
-            <li><strong>F84</strong> — Felsenstein 1984, leva em conta as frequências de bases.</li>
-            <li><strong>LogDet</strong> — útil quando a composição de bases varia entre os táxons.</li>
+            <li><strong>p-distância</strong>: proporção de sítios diferentes, sem correção.</li>
+            <li><strong>JC69</strong>: Jukes-Cantor, taxas iguais entre bases.</li>
+            <li><strong>K2P</strong>: Kimura 2 parâmetros, separa transições de transversões.</li>
+            <li><strong>F84</strong>: Felsenstein 1984, leva em conta as frequências de bases.</li>
+            <li><strong>TN93</strong>: Tamura-Nei 1993, frequências de bases e duas taxas de transição (A↔G e C↔T).</li>
+            <li><strong>LogDet</strong>: útil quando a composição de bases varia entre os táxons. Na ML, esta opção usa o GTR.</li>
           </ul>
 
           <h3>Métodos de reconstrução</h3>
           <ul>
-            <li><strong>NJ</strong> (Neighbor Joining) — rápido; o padrão para distâncias.</li>
-            <li><strong>UPGMA / WPGMA</strong> — agrupamento; assumem relógio molecular.</li>
-            <li><strong>Fitch-Margoliash / Evolução Mínima</strong> — critérios de distância sobre a topologia de NJ.</li>
-            <li><strong>Máxima Parcimônia</strong> — minimiza o número de mudanças (algoritmo de Fitch).</li>
-            <li><strong>Máxima Verossimilhança</strong> — otimiza os comprimentos de ramo (pruning de Felsenstein).</li>
+            <li><strong>NJ</strong> (Neighbor Joining): rápido, é o padrão para distâncias.</li>
+            <li><strong>BIONJ</strong>: NJ que pondera as distâncias pela variância; árvore inicial do PhyML e do IQ-TREE.</li>
+            <li><strong>UPGMA / WPGMA</strong>: agrupamento, assumem relógio molecular.</li>
+            <li><strong>Fitch-Margoliash</strong>: mínimos quadrados ponderados (como o PHYLIP), com busca NNI.</li>
+            <li><strong>Evolução Mínima</strong>: evolução mínima balanceada (como o FastME), com busca NNI.</li>
+            <li><strong>Máxima Parcimônia</strong>: Fitch/Hartigan com busca TBR e ratchet (como o TNT); ambíguos e polimorfismos contam como conjuntos de estados.</li>
+            <li><strong>Máxima Verossimilhança</strong>: modelos JC69 a GTR (DNA) ou Mk/Mkv (morfologia), +G4 opcional, busca NNI e suporte SH-aLRT (como PhyML e IQ-TREE).</li>
           </ul>
-          <p>MP e ML precisam de sequências; com uma matriz pronta, caem para NJ.</p>
+          <p>MP e ML precisam de sequências; com uma matriz pronta, caem para NJ. As estatísticas mostram CI, RI, RC e HI (como PAUP* e TNT) e a lnL com AIC e BIC.</p>
 
           <h3>Bootstrap</h3>
-          <p>Reamostra as colunas do alinhamento (100, 500 ou 1000 vezes) e anota o suporte de cada ramo. Funciona com os métodos de distância e exige o servidor. Para ver os números, ligue "Valores de Bootstrap" na customização.</p>
+          <p>Reamostra as colunas do alinhamento (100, 500 ou 1000 vezes) e anota o suporte de cada ramo. Cada réplica é analisada com o mesmo método da árvore e exige o servidor. Na ML o suporte é o SH-aLRT, calculado com o mesmo nº de réplicas (RELL). Para ver os números, ligue "Valores de Bootstrap" na customização.</p>
 
           <h3>As abas</h3>
           <ul>
-            <li><strong>Workspace</strong> — dados de entrada e a árvore.</li>
-            <li><strong>Matriz</strong> — mapa de distâncias (heatmap), com export CSV/PHYLIP/NEXUS.</li>
-            <li><strong>Estatísticas</strong> — frequências de bases, comprimento de ramos, profundidade.</li>
-            <li><strong>Customização</strong> — aparência da árvore, ao lado da própria árvore.</li>
+            <li><strong>Workspace</strong>: dados de entrada e a árvore.</li>
+            <li><strong>Matriz</strong>: mapa de distâncias (heatmap), com export CSV/PHYLIP/NEXUS.</li>
+            <li><strong>Estatísticas</strong>: frequências de bases, comprimento de ramos, profundidade.</li>
+            <li><strong>Customização</strong>: aparência da árvore, ao lado da própria árvore.</li>
           </ul>
 
           <h3>Editar a árvore</h3>
-          <p>Clique num ramo ou nó para selecioná-lo. Em "Estilo &amp; Ações" dá para <strong>Inverter</strong> os filhos, <strong>Colapsar</strong> o clado e <strong>Reenraizar</strong> ali. "Ponto Médio" enraíza pelo ponto médio. As <strong>escalas X/Y</strong> da barra superior esticam a árvore (a área rola).</p>
+          <p>Clique num ramo, no nome de um táxon ou num triângulo para selecioná-lo (o clado selecionado fica em laranja; clique de novo ou no fundo para desmarcar). Em "Estilo &amp; Ações" dá para <strong>Inverter</strong> os filhos, <strong>Colapsar</strong> o clado e <strong>Reenraizar</strong> no meio do ramo. "Ponto Médio" enraíza pelo ponto médio e "Ordenar Nós" organiza os clados por tamanho. O <strong>zoom</strong> (ou Ctrl + roda do mouse) e as <strong>escalas X/Y</strong> esticam a árvore, e a área rola. Tudo pode ser desfeito com Ctrl+Z.</p>
 
           <h3>Customização</h3>
           <ul>
-            <li><strong>Cor de fundo</strong> — entra na imagem exportada.</li>
-            <li><strong>Rótulos</strong> — táxons, bootstrap e comprimento de ramo (fonte, tamanho, cor).</li>
-            <li><strong>Ramo / clado</strong> — cor, espessura e estilo; "Aplicar ao clado inteiro" estende para a subárvore.</li>
-            <li><strong>Pontas</strong> — marcadores nas folhas (círculo ou quadrado, cor, tamanho).</li>
-            <li><strong>Barra de escala</strong> — em filogramas retangulares.</li>
+            <li><strong>Cor de fundo</strong>: entra na imagem exportada.</li>
+            <li><strong>Rótulos</strong>: táxons, bootstrap e comprimento de ramo (fonte, tamanho, cor).</li>
+            <li><strong>Ramo / clado</strong>: cor, espessura e estilo; "Aplicar ao clado inteiro" estende para a subárvore.</li>
+            <li><strong>Pontas</strong>: marcadores nas folhas (círculo ou quadrado, cor, tamanho).</li>
+            <li><strong>Barra de escala</strong>: em filogramas retangulares.</li>
           </ul>
 
           <h3>Desfazer</h3>
@@ -2800,5 +3445,32 @@ Gorila,0.124,0.118,0</pre>
       </div>
     </div>
 
+    <script>
+        // Métodos & Modelos: o texto de ajuda de cada campo vira um "?" ao lado
+        // do rótulo, e o texto só aparece ao passar o cursor (ou focar pelo teclado).
+        (function initHelpTips() {
+            const anchor = document.getElementById('group-model');
+            const section = anchor && anchor.closest('.accordion-content');
+            if (!section) return;
+            section.querySelectorAll('.form-group').forEach((group, i) => {
+                const helper = group.querySelector(':scope > .input-helper');
+                const label = group.querySelector(':scope > label');
+                if (!helper || !label) return;
+                if (!helper.id) helper.id = 'help-tip-' + i;
+                const row = document.createElement('div');
+                row.className = 'label-row';
+                label.replaceWith(row);
+                const tip = document.createElement('button');
+                tip.type = 'button';
+                tip.className = 'help-tip';
+                tip.textContent = '?';
+                tip.setAttribute('aria-label', 'Mais informações');
+                tip.setAttribute('aria-describedby', helper.id);
+                helper.classList.add('help-pop');
+                helper.setAttribute('role', 'tooltip');
+                row.append(label, tip, helper);
+            });
+        })();
+    </script>
 </body>
 </html>

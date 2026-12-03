@@ -3,411 +3,1347 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MyTrees — Análise Filogenética</title>
-    <meta name="description" content="MyTrees: construa árvores filogenéticas a partir de sequências ou matrizes de distância, com 7 métodos de reconstrução, 5 modelos evolutivos, bootstrap e visualização interativa.">
+    <title>MyTrees | Análise Filogenética</title>
+    <meta name="description" content="MyTrees: construa árvores filogenéticas a partir de sequências ou matrizes de distância, com 8 métodos de reconstrução, 6 modelos evolutivos, bootstrap e visualização interativa.">
+    <meta name="theme-color" content="#0a3a4c">
     <link rel="icon" type="image/png" href="assets/logo.png">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Versão anterior desta página: index-classico.html (acesse /index-classico.html) -->
     <style>
-        /* Variáveis de Cores */
         :root {
-            --bg-color: #f4f4f4;
+            /* Paleta MyTrees */
             --primary-dark: #0f4c64;
-            --accent-teal: #2b9e9e;
-            --btn-orange: #f06c53;
-            --text-dark: #000000;
-            --text-gray: #666666;
-            --placeholder-blue: #819fa9;
+            --petrol-800: #0a3a4c;
+            --petrol-900: #072c3a;
+            --teal: #2b9e9e;
+            --teal-soft: #238686;
+            --teal-glow: #5cc8c8;
+            --coral: #f06c53;
+            --coral-dark: #d95b43;
+            --panel-green: #006064;
+            --paper: #f4f4f4;
             --white: #ffffff;
+            --ink: #0f2f3c;
+            --gray: #56676e;
+            --mist: #d1e2e8;
+            --mist-dim: #9fc0cc;
+            --line: rgba(15, 76, 100, 0.14);
+
+            --serif: 'IBM Plex Serif', Georgia, serif;
+            --sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+            --mono: 'IBM Plex Mono', Consolas, monospace;
+            --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        /* Reset Básico */
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Montserrat', sans-serif;
-        }
-
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
         html { scroll-behavior: smooth; }
-
         body {
-            background-color: var(--bg-color);
-            color: var(--text-dark);
+            font-family: var(--sans);
+            background: var(--paper);
+            color: var(--ink);
             overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
         }
+        img { display: block; max-width: 100%; }
+        a { color: inherit; }
+        :focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; border-radius: 4px; }
 
-        /* Container Principal */
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
+        .wrap { width: min(1160px, 100% - 48px); margin: 0 auto; }
 
-        /* Header */
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 20px 0;
-            margin-bottom: 40px;
-        }
-
-        .logo img {
-            height: 52px;
-            width: auto;
-            display: block;
-        }
-
-        nav {
-            display: flex;
-            gap: 30px;
-        }
-
-        nav a {
-            text-decoration: none;
-            color: var(--accent-teal);
-            font-weight: 500;
-            font-size: 16px;
-            transition: color 0.3s;
-        }
-
-        nav a:hover {
-            color: var(--primary-dark);
-        }
-
+        /* ─── Botões ─────────────────────────────────────────────── */
         .btn {
-            display: inline-block;
-            background-color: var(--btn-orange);
-            color: var(--white);
-            border: none;
-            padding: 10px 25px;
-            border-radius: 5px;
-            font-weight: 500;
-            font-size: 15px;
-            cursor: pointer;
-            text-decoration: none;
-            transition: background-color 0.3s;
+            display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+            height: 48px; padding: 0 24px;
+            border-radius: 6px; border: 1px solid transparent;
+            font: 500 15px var(--sans);
+            text-decoration: none; cursor: pointer;
+            transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s ease;
         }
-
-        .btn:hover {
-            background-color: #d95b43;
+        .btn-primary { background: var(--coral); color: var(--white); }
+        .btn-primary:hover { background: var(--coral-dark); }
+        .btn-ghost { background: rgba(255,255,255,0.04); color: var(--white); border-color: rgba(209,226,232,0.28); }
+        .btn-ghost:hover { border-color: var(--mist); background: rgba(255,255,255,0.08); }
+        .btn-ghost .play {
+            width: 26px; height: 26px; border-radius: 50%;
+            display: grid; place-items: center;
+            background: rgba(92,200,200,0.16); color: var(--teal-glow);
         }
+        .btn:active { transform: translateY(1px); }
 
-        /* Hero Section */
+        /* ─── Cabeçalho: barra clara flutuante (mantém o logo legível) ─── */
+        .site-header {
+            position: fixed; top: 14px; left: 0; right: 0; z-index: 50;
+            pointer-events: none;
+        }
+        .site-header .bar {
+            pointer-events: auto;
+            width: min(1160px, 100% - 32px); margin: 0 auto;
+            display: flex; align-items: center; justify-content: space-between; gap: 24px;
+            padding: 6px 8px 6px 18px;
+            background: rgba(255,255,255,0.94);
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255,255,255,0.6);
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(4, 30, 40, 0.18);
+        }
+        .logo { display: flex; align-items: center; line-height: 0; }
+        .logo img { height: 52px; width: auto; }
+        .site-nav { display: flex; gap: 4px; }
+        .site-nav a {
+            padding: 8px 14px; border-radius: 6px;
+            font-size: 15px; font-weight: 500; text-decoration: none;
+            color: var(--primary-dark);
+            transition: background-color .2s ease, color .2s ease;
+        }
+        .site-nav a:hover { background: rgba(43,158,158,0.1); color: var(--teal-soft); }
+        .site-header .btn { height: 42px; padding: 0 20px; font-size: 14px; }
+
+        /* ─── Hero ───────────────────────────────────────────────── */
         .hero {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 50px;
-            margin-bottom: 80px;
+            position: relative;
+            isolation: isolate;
+            padding: 150px 0 120px;
+            color: var(--white);
+            background:
+                radial-gradient(1200px 520px at 50% 62%, rgba(43,158,158,0.22), transparent 70%),
+                linear-gradient(180deg, var(--primary-dark) 0%, var(--petrol-800) 38%, var(--petrol-900) 100%);
+            clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6vw), 0 100%);
+            overflow: hidden;
         }
-
-        .hero-content {
-            flex: 1;
+        #phylo-canvas {
+            position: absolute; inset: 0; z-index: -1;
+            width: 100%; height: 100%;
+            pointer-events: none;
         }
-
-        .subtitle {
-            color: var(--accent-teal);
-            font-size: 14px;
-            font-weight: 500;
-            margin-bottom: 10px;
-        }
-
+        .hero-copy { text-align: center; max-width: 1000px; margin: 0 auto; }
         .hero h1 {
-            font-size: 42px;
+            font-family: var(--serif);
             font-weight: 400;
-            line-height: 1.2;
-            margin-bottom: 20px;
+            font-size: clamp(38px, 5.6vw, 70px);
+            line-height: 1.04;
+            letter-spacing: -0.025em;
+            text-wrap: balance;
+        }
+        .hero h1 .line { display: block; overflow: hidden; padding-bottom: 0.06em; }
+        .hero h1 .line > span { display: inline-block; }
+        .hero-lede {
+            max-width: 600px; margin: 22px auto 0;
+            font-size: 18px; line-height: 1.6; color: var(--mist);
+        }
+        .hero-ctas { display: flex; justify-content: center; gap: 12px; margin-top: 32px; flex-wrap: wrap; }
+
+        /* ─── Demonstração (o "vídeo" tutorial) ───────────────────── */
+        .demo-stage { margin-top: 64px; perspective: 1600px; }
+        .demo-frame {
+            position: relative;
+            width: min(1080px, 100%); margin: 0 auto;
+            padding: 8px;
+            border-radius: 16px;
+            background: linear-gradient(180deg, rgba(209,226,232,0.22), rgba(209,226,232,0.06));
+            box-shadow:
+                0 0 0 1px rgba(92,200,200,0.25),
+                0 40px 90px rgba(2, 18, 26, 0.55),
+                0 0 120px rgba(43,158,158,0.25);
+            transform-origin: 50% 0;
+        }
+        .demo-caption {
+            display: flex; align-items: baseline; gap: 14px;
+            padding: 6px 10px 12px;
+            pointer-events: none;
+        }
+        .demo-caption .step-count { font-size: 12px; color: var(--teal-glow); font-weight: 500; white-space: nowrap; }
+        .demo-caption .step-text { font-size: 15px; font-weight: 500; color: var(--white); }
+        .demo-viewport {
+            position: relative;
+            aspect-ratio: 1000 / 600;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #f4f4f4;
+        }
+
+        .chapters {
+            display: flex; justify-content: center; align-items: center; gap: 10px;
+            margin-top: 22px; flex-wrap: wrap;
+        }
+        .chapter-tabs {
+            display: flex; gap: 2px; padding: 4px;
+            background: rgba(4,26,36,0.55);
+            border: 1px solid rgba(209,226,232,0.16);
+            border-radius: 10px;
+            overflow-x: auto; scrollbar-width: none;
+        }
+        .chapter-tabs::-webkit-scrollbar { display: none; }
+        .chapter-tab {
+            position: relative; flex: 0 0 auto;
+            display: flex; align-items: center; gap: 8px;
+            padding: 9px 14px; border: none; border-radius: 7px;
+            background: transparent; color: var(--mist-dim);
+            font: 500 14px var(--sans); cursor: pointer;
+            transition: color .2s ease, background-color .2s ease;
+        }
+        .chapter-tab .n {
+            font: 500 12px var(--mono);
+            width: 20px; height: 20px; border-radius: 50%;
+            display: grid; place-items: center;
+            border: 1px solid currentColor; opacity: .8;
+        }
+        .chapter-tab:hover { color: var(--white); }
+        .chapter-tab[aria-selected="true"] { background: rgba(92,200,200,0.14); color: var(--white); }
+        .chapter-tab[aria-selected="true"] .n { background: var(--teal); border-color: var(--teal); color: var(--white); opacity: 1; }
+        .chapter-tab .bar {
+            position: absolute; left: 12px; right: 12px; bottom: 3px; height: 2px;
+            border-radius: 2px; background: rgba(209,226,232,0.15);
+            overflow: hidden; opacity: 0;
+        }
+        .chapter-tab .bar i { display: block; height: 100%; width: 0; background: var(--teal-glow); }
+        .chapter-tab[aria-selected="true"] .bar { opacity: 1; }
+        .demo-pause {
+            width: 44px; height: 44px; border-radius: 10px;
+            display: grid; place-items: center;
+            background: rgba(4,26,36,0.55); color: var(--mist);
+            border: 1px solid rgba(209,226,232,0.16);
+            cursor: pointer;
+            transition: color .2s ease, border-color .2s ease;
+        }
+        .demo-pause:hover { color: var(--white); border-color: var(--mist); }
+        .demo-pause .i-play { display: none; }
+        .demo-pause[aria-pressed="true"] .i-play { display: block; }
+        .demo-pause[aria-pressed="true"] .i-pause { display: none; }
+
+        /* ─── App simulado (escala a partir de 1000 × 600) ───────── */
+        .app {
+            position: absolute; left: 0; top: 0;
+            width: 1000px; height: 600px;
+            transform-origin: 0 0;
+            font-family: var(--sans);
+            color: #143038;
+            background: #f4f4f4;
+            display: grid;
+            grid-template-rows: 46px 1fr;
+            user-select: none;
+        }
+        .app.no-anim, .app.no-anim * { transition: none !important; animation: none !important; }
+        .app-top {
+            display: flex; align-items: center; gap: 18px;
+            padding: 0 16px; background: #ffffff;
+            border-bottom: 1px solid rgba(15,76,100,0.12);
+        }
+        .app-top .brand { display: flex; align-items: center; gap: 6px; font: 600 14px var(--sans); color: var(--primary-dark); }
+        .app-top .brand img { height: 30px; }
+        .app-tabs { display: flex; gap: 2px; padding: 3px; background: #f4f4f4; border: 1px solid rgba(15,76,100,0.12); border-radius: 8px; }
+        .app-tabs span { padding: 5px 12px; border-radius: 6px; font: 500 12px var(--sans); color: #51646c; transition: background-color .3s, color .3s; }
+        .app-tabs span.on { background: #006064; color: #fff; }
+        .app-body { position: relative; min-height: 0; }
+        .app-side {
+            background: #006064; color: #fff;
+            padding: 16px; display: flex; flex-direction: column; gap: 12px;
+        }
+        .app-side .grp { display: flex; flex-direction: column; gap: 5px; }
+        .app-side label { font: 600 9.5px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,0.85); }
+        .app-field {
+            position: relative;
+            background: #fff; color: #143038;
+            border-radius: 5px; padding: 7px 10px;
+            font: 400 11.5px var(--sans);
+            border: 1px solid transparent;
+            transition: box-shadow .25s, border-color .25s;
+        }
+        .app-field.focus { box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
+        .app-field.select::after {
+            content: ''; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px;
+            border-right: 1.5px solid #51646c; border-bottom: 1.5px solid #51646c;
+            transform: translateY(-70%) rotate(45deg);
+        }
+        .app-textarea {
+            height: 118px; overflow: hidden;
+            font: 400 9.5px/1.45 var(--mono); white-space: pre; color: #2c434b;
+        }
+        .app-textarea .ph { color: #8a99a0; font-family: var(--sans); white-space: normal; font-size: 10.5px; }
+        .app-textarea .caret { display: inline-block; width: 1px; height: 11px; background: #143038; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+        .app-menu {
+            position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 4;
+            background: #fff; border-radius: 6px;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+            padding: 4px; opacity: 0; transform: translateY(-4px);
+            transition: opacity .2s, transform .2s;
+            pointer-events: none;
+        }
+        .app-menu.open { opacity: 1; transform: none; }
+        .app-menu div { padding: 6px 8px; border-radius: 4px; font-size: 11px; color: #143038; }
+        .app-menu div.hl { background: rgba(43,158,158,0.14); color: #006064; font-weight: 500; }
+        .app-build {
+            margin-top: 4px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            height: 36px; border-radius: 6px;
+            background: #f06c53; color: #fff; font: 600 12.5px var(--sans);
+            transition: transform .12s, background-color .2s;
+        }
+        .app-build.press { transform: scale(0.96); background: #d95b43; }
+        .app-build .spin {
+            width: 12px; height: 12px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff;
+            display: none; animation: spin .7s linear infinite;
+        }
+        .app-build.busy .spin { display: block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .app-build.ghost { margin-top: 0; background: transparent; border: 1px solid rgba(255,255,255,0.45); font-weight: 500; }
+        .app-side .side-title { font: 600 12.5px var(--sans); color: #fff; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.18); }
+        .seg { display: grid; grid-template-columns: 1fr 1fr; background: rgba(255,255,255,0.12); border-radius: 6px; padding: 3px; }
+        .seg span { text-align: center; padding: 5px 0; border-radius: 4px; font: 500 11px var(--sans); color: rgba(255,255,255,0.8); }
+        .seg span.on { background: #fff; color: #006064; }
+
+        .view { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; pointer-events: none; }
+        .view.on { opacity: 1; }
+        .v-matrix, .v-tree { display: grid; grid-template-columns: 250px 1fr; }
+        .tree-main { position: relative; min-width: 0; }
+
+        /* vista Árvore */
+        .v-tree .toolbar {
+            height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+            background: #fff; border-bottom: 1px solid rgba(15,76,100,0.12);
+            font: 600 9px var(--sans); color: #8a99a0; letter-spacing: .04em; text-transform: uppercase;
+        }
+        .v-tree .toolbar i { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(15,76,100,0.15); }
+        .v-tree .toolbar i.on { background: rgba(43,158,158,0.12); border-color: #2b9e9e; }
+        .v-tree .toolbar b { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; color: #2b9e9e; font-size: 11px; }
+        .v-tree .empty {
+            position: absolute; inset: 40px 0 0 0; display: grid; place-items: center; text-align: center;
+            color: #8a99a0; font-size: 13px; transition: opacity .3s;
+        }
+        .v-tree svg { position: absolute; left: 40px; top: 70px; width: 640px; height: 400px; overflow: visible; }
+        .br { fill: none; stroke: #143038; stroke-width: 2.2; stroke-linecap: square;
+              stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .5s var(--ease-out); }
+        .drawn .br { stroke-dashoffset: 0; }
+        .tip, .bs { opacity: 0; transition: opacity .4s ease; }
+        .tip { font: italic 400 15px 'Times New Roman', serif; fill: #143038; }
+        .bs { font: 500 11px var(--mono); fill: #f06c53; }
+        .drawn .tip, .drawn .bs { opacity: 1; }
+        .scale { stroke: #143038; stroke-width: 1.5; }
+
+        /* vista Matriz */
+        .mx-main { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+        .v-matrix h4 { font: 500 17px var(--sans); color: #143038; }
+        .v-matrix .sub { font-size: 11.5px; color: #8a99a0; margin-top: 3px; min-height: 14px; }
+        .mx-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .mx-actions { display: flex; gap: 8px; }
+        .mx-btn {
+            display: flex; align-items: center; gap: 7px;
+            padding: 8px 14px; border-radius: 6px;
+            background: #f06c53; color: #fff; font: 600 11.5px var(--sans);
+            transition: transform .12s, background-color .2s, opacity .3s;
+        }
+        .mx-btn.ghost { background: #fff; color: #143038; border: 1px solid rgba(15,76,100,0.2); font-weight: 500; }
+        .v-matrix:not(.computed) .mx-btn { opacity: .45; }
+        .mx-btn.press { transform: scale(0.96); background: #d95b43; }
+        .mx-btn .spin, .app-build .spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; display: none; animation: spin .7s linear infinite; }
+        .mx-btn.busy .spin { display: block; }
+        .mx-body { position: relative; }
+        .mx-empty {
+            position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+            background: #fff; border: 1px dashed rgba(15,76,100,0.2); border-radius: 6px;
+            color: #8a99a0; font-size: 12.5px; transition: opacity .3s;
+        }
+        .mx-empty b { color: #143038; font-weight: 600; }
+        .v-matrix.computed .mx-empty { opacity: 0; }
+        .mx-strip b { transition: opacity .3s; }
+
+        /* vista Estatísticas */
+        .v-stats { padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; }
+        .v-stats h4 { font: 500 17px var(--sans); color: #143038; }
+        .st-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        .scard {
+            background: #fff; border: 1px solid rgba(15,76,100,0.12); border-radius: 8px; padding: 14px 16px;
+            opacity: 0; transform: translateY(8px); transition: opacity .4s ease, transform .4s ease;
+        }
+        .scard.wide { grid-column: span 2; }
+        .scard label { display: block; font: 600 9.5px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: #51646c; margin-bottom: 10px; }
+        .scard .row { display: flex; justify-content: space-between; font-size: 12px; color: #51646c; padding: 4px 0; }
+        .scard .row b { font: 500 12px var(--mono); color: #0f4c64; }
+        .freq { display: grid; grid-template-columns: 14px 1fr 40px; align-items: center; gap: 8px; font: 500 11px var(--mono); color: #143038; padding: 3px 0; }
+        .freq span:last-child { text-align: right; color: #51646c; }
+        .sbar { height: 8px; border-radius: 4px; background: #eef3f5; overflow: hidden; }
+        .sbar i { display: block; height: 100%; width: 0; border-radius: 4px; background: #2b9e9e; transition: width .8s var(--ease-out) .35s; }
+        .sbar.coral i { background: #f06c53; }
+        .sup { display: grid; grid-template-columns: 1fr 120px 36px; align-items: center; gap: 10px; font-size: 11.5px; color: #143038; padding: 4px 0; }
+        .sup em { font-style: italic; }
+        .sup span:last-child { font: 500 11px var(--mono); color: #f06c53; text-align: right; }
+        .v-stats.filled .scard { opacity: 1; transform: none; }
+        .v-stats.filled .scard:nth-child(2) { transition-delay: .12s; }
+        .v-stats.filled .scard:nth-child(3) { transition-delay: .24s; }
+        .v-stats.filled .scard:nth-child(4) { transition-delay: .36s; }
+        .v-stats.filled .sbar i { width: var(--w); }
+        .mx-strip { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid rgba(15,76,100,0.12); border-radius: 6px; }
+        .mx-strip div { padding: 9px 14px; box-shadow: -1px 0 0 rgba(15,76,100,0.12); }
+        .mx-strip span { display: block; font-size: 10px; color: #8a99a0; }
+        .mx-strip b { font: 400 18px var(--mono); color: #143038; }
+        .mx-grid { display: grid; grid-template-columns: 130px repeat(5, 1fr); background: #fff; border: 1px solid rgba(15,76,100,0.12); border-radius: 6px; overflow: hidden; }
+        .mx-grid > div { height: 38px; display: flex; align-items: center; padding: 0 10px; font: 400 11px var(--mono); border-right: 1px solid rgba(15,76,100,0.08); border-bottom: 1px solid rgba(15,76,100,0.08); }
+        .mx-grid .h { font: italic 500 11px var(--sans); color: #51646c; justify-content: center; }
+        .mx-grid .rl { font: italic 400 12px var(--sans); color: #143038; }
+        .mx-grid .c { justify-content: flex-end; background: #fff; color: transparent; transition: background-color .35s ease, color .35s ease; }
+        .mx-grid .c.d { justify-content: center; color: #8a99a0; }
+
+        /* vista IA */
+        .v-ai { display: grid; grid-template-columns: 1fr 260px; }
+        .chat { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
+        .bubble { max-width: 82%; padding: 11px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; }
+        .bubble.show { opacity: 1; transform: none; }
+        .bubble.user { align-self: flex-end; background: #2b9e9e; color: #fff; border-bottom-right-radius: 3px; }
+        .bubble.ai { align-self: flex-start; background: #fff; border: 1px solid rgba(15,76,100,0.12); border-bottom-left-radius: 3px; min-height: 40px; }
+        .bubble.ai strong { color: #2b9e9e; font-weight: 600; }
+        .lit { background: #006064; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+        .lit h5 { font: 600 11px var(--sans); color: #fff; }
+        .lit .card { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; opacity: 0; transform: translateX(10px); transition: opacity .4s, transform .4s; }
+        .lit .card.show { opacity: 1; transform: none; }
+        .lit .card i { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.35); }
+        .lit .card i.s { width: 60%; background: rgba(255,255,255,0.2); }
+
+        /* cursor */
+        .cursor {
+            position: absolute; left: 0; top: 0; z-index: 20;
+            width: 22px; height: 22px;
+            transform: translate(620px, 420px);
+            transition: transform .9s var(--ease-out);
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.35));
+            pointer-events: none;
+        }
+        .cursor::after {   /* onda do clique */
+            content: ''; position: absolute; left: -9px; top: -9px; width: 20px; height: 20px;
+            border-radius: 50%; border: 2px solid #2b9e9e; opacity: 0; transform: scale(.4);
+        }
+        .cursor.click::after { animation: ripple .45s ease-out; }
+        @keyframes ripple { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(1.6); } }
+
+        /* ─── Seções claras ──────────────────────────────────────── */
+        section.block { padding: 110px 0; }
+        .block-head { max-width: 640px; margin-bottom: 56px; }
+        .block-head h2 {
+            font-family: var(--serif); font-weight: 400;
+            font-size: clamp(30px, 3.6vw, 44px); line-height: 1.12; letter-spacing: -0.015em;
             color: var(--primary-dark);
         }
+        .block-head p { margin-top: 14px; font-size: 17px; line-height: 1.6; color: var(--gray); }
 
-        .hero p {
-            color: var(--text-gray);
-            font-size: 14px;
-            line-height: 1.6;
-            margin-bottom: 30px;
-            max-width: 90%;
+        /* Recursos: ícone e título; o texto abre ao passar o cursor (como na versão anterior) */
+        .block-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+        .fcards { display: flex; justify-content: center; gap: 30px; }
+        .fcard {
+            flex: 1; max-width: 320px; height: 320px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 30px 26px; text-align: center;
+            background: var(--white); border-radius: 8px;
+            box-shadow: 0 10px 20px rgba(15,76,100,0.08);
+            outline: none;
+            transition: transform .35s ease, box-shadow .35s ease;
+        }
+        .fcard:focus-visible { box-shadow: 0 0 0 2px var(--teal), 0 18px 32px rgba(15,76,100,0.16); }
+        .fcard-img {
+            width: 92px; height: 92px; margin: 0 auto 18px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+            transition: width .45s ease, height .45s ease, margin .45s ease;
+        }
+        .fcard-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .fcard h3 {
+            font: 600 17px var(--sans); letter-spacing: .08em; text-transform: uppercase;
+            color: var(--primary-dark); transition: color .35s ease;
+        }
+        .fcard h3::after {
+            content: ''; display: block; width: 28px; height: 2px; margin: 12px auto 0;
+            background: var(--coral); transition: width .4s ease, margin .4s ease;
+        }
+        .fcard-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .45s ease, opacity .3s ease; }
+        .fcard-body > div { overflow: hidden; min-height: 0; }
+        .fcard p { font-size: 14px; line-height: 1.6; color: var(--gray); transform: translateY(10px); transition: transform .45s ease; }
+        .fcard:hover, .fcard:focus-within { transform: translateY(-6px); box-shadow: 0 18px 32px rgba(15,76,100,0.16); }
+        .fcard:hover h3, .fcard:focus-within h3 { color: var(--teal-soft); }
+        .fcard:hover h3::after, .fcard:focus-within h3::after { width: 56px; margin-bottom: 16px; }
+        .fcard:hover .fcard-body, .fcard:focus-within .fcard-body { grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows .45s ease, opacity .35s ease .1s; }
+        .fcard:hover .fcard-img, .fcard:focus-within .fcard-img { width: 64px; height: 64px; margin-bottom: 12px; }
+        .fcard:hover p, .fcard:focus-within p { transform: none; }
+        @media (hover: none) {   /* telas de toque: mostra tudo */
+            .fcard { height: auto; }
+            .fcard-body { grid-template-rows: 1fr; opacity: 1; }
+            .fcard p { transform: none; }
+            .fcard-img { width: 72px; height: 72px; margin-bottom: 14px; }
+            .fcard h3::after { margin-bottom: 16px; }
         }
 
-        .hero-image {
-            flex: 1;
-            background-color: var(--placeholder-blue);
-            height: 350px;
-            border-radius: 10px;
+        /* Galeria de resultados (substitui o carrossel, mesmas imagens) */
+        .gallery-sec { background: var(--white); }
+        .gallery { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+        .gallery-view {
+            position: relative; aspect-ratio: 16 / 10;
+            background: #eef5f7; border-radius: 12px; overflow: hidden;
+            border: 1px solid var(--line);
         }
-
-        /* Placeholder de imagem (para você inserir uma imagem depois) */
-        .img-placeholder {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            color: var(--white);
-            font-size: 14px;
-            font-weight: 500;
-            letter-spacing: 0.5px;
-            border: 2px dashed rgba(255, 255, 255, 0.55);
+        .gallery-view img {
+            position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 14px;
+            opacity: 0; transform: scale(1.02);
+            transition: opacity .6s ease, transform .9s var(--ease-out);
         }
-        .img-placeholder span { opacity: 0.9; padding: 12px; }
-
-        /* Features Section (Com o corte diagonal) */
-        .features-wrapper {
-            background-color: var(--primary-dark);
-            /* Cria o corte inclinado no topo */
-            clip-path: polygon(0 8vw, 100% 0, 100% 100%, 0 100%);
-            padding: 120px 0 80px 0;
-            margin-top: -40px; /* Puxa para cima para cobrir o espaço */
+        .gallery-view img.on { opacity: 1; transform: none; }
+        .g-arrow {
+            position: absolute; top: 50%; z-index: 2; transform: translateY(-50%);
+            width: 40px; height: 40px; border: none; border-radius: 50%;
+            display: grid; place-items: center;
+            background: rgba(255,255,255,0.94); color: var(--primary-dark);
+            box-shadow: 0 4px 12px rgba(15,76,100,0.18);
+            cursor: pointer; opacity: 0;
+            transition: opacity .25s ease, background-color .2s ease, color .2s ease;
         }
-
-        .features-header {
-            text-align: center;
-            color: var(--white);
-            margin-bottom: 50px;
+        .g-arrow.prev { left: 12px; }
+        .g-arrow.next { right: 12px; }
+        .g-arrow svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+        .gallery-view:hover .g-arrow, .gallery-view:focus-within .g-arrow { opacity: 1; }
+        .g-arrow:hover { background: var(--coral); color: var(--white); }
+        .g-arrow:focus-visible, .g-dots button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+        @media (hover: none) { .g-arrow { opacity: 1; width: 36px; height: 36px; } }
+        .g-dots { position: absolute; left: 20px; bottom: 16px; z-index: 2; display: flex; gap: 8px; }
+        .g-dots button {
+            position: relative; overflow: hidden;
+            width: 8px; height: 8px; padding: 0; border: none; border-radius: 4px;
+            background: rgba(15,76,100,0.22); cursor: pointer;
+            transition: width .4s ease;
         }
-
-        .features-header h2 {
-            font-size: 32px;
-            font-weight: 400;
-            margin-bottom: 15px;
+        .g-dots button[aria-current="true"] { width: 32px; }
+        .g-dots button i { position: absolute; inset: 0; background: var(--coral); transform-origin: left; transform: scaleX(0); }
+        .gallery-list { list-style: none; display: flex; flex-direction: column; }
+        .gallery-list button {
+            position: relative; width: 100%; text-align: left;
+            padding: 18px 0 18px 22px; border: none; background: none; cursor: pointer;
+            border-bottom: 1px solid var(--line); color: var(--gray);
+            font: 400 15px/1.55 var(--sans);
         }
-
-        .features-header p {
-            font-size: 14px;
-            color: #d1e2e8;
+        .gallery-list li:first-child button { border-top: 1px solid var(--line); }
+        .gallery-list button::before {   /* trilho de progresso vertical */
+            content: ''; position: absolute; left: 0; top: 18px; bottom: 18px; width: 2px;
+            background: var(--line); border-radius: 2px;
         }
+        .gallery-list button[aria-selected="true"]::before { background: var(--coral); }
+        .gallery-list strong { display: block; font: 600 17px var(--sans); color: var(--primary-dark); margin-bottom: 2px; transition: color .2s; }
+        .gallery-list button[aria-selected="true"] strong { color: var(--teal-soft); }
+        .gallery-list button:hover strong { color: var(--teal-soft); }
 
-        .cards {
-            display: flex;
-            justify-content: center;
-            gap: 30px;
-        }
+        /* Detalhes */
+        .details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 64px; align-items: center; }
+        .details-list { display: flex; flex-direction: column; gap: 34px; }
+        .details-item h3 { font: 500 21px var(--sans); color: var(--teal-soft); margin-bottom: 10px; }
+        .details-item p { font-size: 15.5px; line-height: 1.7; color: var(--ink); }
+        .method-groups { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 28px; margin-top: 14px; justify-content: start; }
+        .method-groups dt { font-size: 13px; color: var(--gray); }
+        .method-groups dd { font-size: 14.5px; color: var(--primary-dark); font-weight: 500; line-height: 1.6; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .chips span { padding: 4px 10px; border-radius: 999px; background: rgba(43,158,158,0.1); color: var(--teal-soft); font: 500 13px var(--sans); }
+        .details-image { border-radius: 14px; overflow: hidden; background: var(--white); border: 1px solid var(--line); }
 
-        .card {
-            background-color: var(--white);
-            padding: 30px 24px;
-            border-radius: 8px;
-            text-align: center;
-            flex: 1;
-            max-width: 320px;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
-        }
-
-        .card-img {
-            width: 96px;
-            height: 96px;
-            margin: 0 auto 20px auto;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .card-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
-
-        .card h3 {
-            font-size: 18px;
-            font-weight: 500;
-            color: var(--text-dark);
-            margin-bottom: 10px;
-        }
-
-        .card p {
-            font-size: 13px;
-            line-height: 1.6;
-            color: var(--text-gray);
-        }
-
-        /* Details Section */
-        .details-section {
-            padding: 80px 0;
-        }
-
-        .details-header {
-            text-align: center;
-            margin-bottom: 60px;
-        }
-
-        .details-header h2 {
-            font-size: 32px;
-            font-weight: 400;
-            color: var(--primary-dark);
-        }
-
-        .details-content {
-            display: flex;
-            gap: 50px;
-            align-items: center;
-        }
-
-        .details-list {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 30px;
-        }
-
-        .details-item h4 {
-            color: var(--accent-teal);
-            font-size: 20px;
-            font-weight: 500;
-            margin-bottom: 10px;
-        }
-
-        .details-item p {
-            color: var(--text-dark);
-            font-size: 14px;
-            line-height: 1.6;
-        }
-
-        .details-image {
-            flex: 1;
-            background-color: var(--placeholder-blue);
-            height: 450px;
-            border-radius: 10px;
-        }
-
-        /* CTA dentro do footer-dark */
-        .footer-cta {
-            text-align: center;
-            color: var(--white);
-            padding: 60px 20px;
-        }
-        .footer-cta h2 { font-size: 28px; font-weight: 400; margin-bottom: 14px; }
-        .footer-cta p { color: #d1e2e8; font-size: 14px; margin-bottom: 24px; }
-
-        /* Footer */
+        /* ─── Rodapé ─────────────────────────────────────────────── */
         footer {
-            background-color: var(--primary-dark);
+            position: relative; isolation: isolate; overflow: hidden;
+            background: linear-gradient(180deg, var(--primary-dark), var(--petrol-900));
+            clip-path: polygon(0 6vw, 100% 0, 100% 100%, 0 100%);
+            padding-top: calc(6vw + 40px);
+            color: var(--white);
         }
-        .footer-bar {
-            text-align: center;
-            color: #9fc0cc;
-            font-size: 13px;
-            padding: 22px 20px;
-            border-top: 1px solid rgba(255,255,255,0.08);
+        .footer-cta { text-align: center; padding: 60px 0 70px; }
+        .footer-cta h2 { font: 400 clamp(28px, 3.4vw, 42px)/1.15 var(--serif); letter-spacing: -0.015em; margin-bottom: 14px; }
+        .footer-cta p { color: var(--mist); font-size: 16px; margin-bottom: 28px; }
+        .footer-bar { text-align: center; color: var(--mist-dim); font-size: 13px; padding: 22px 20px; border-top: 1px solid rgba(255,255,255,0.08); }
+
+        /* ─── Entrada orquestrada do hero (uma única sequência) ────── */
+        @keyframes rise-line { from { transform: translateY(105%); } to { transform: none; } }
+        @keyframes rise-fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes tilt-in   { from { opacity: 0; transform: translateY(60px) rotateX(14deg); } to { opacity: 1; transform: none; } }
+        .hero h1 .line > span { animation: rise-line 1s var(--ease-out) both; }
+        .hero h1 .line:nth-child(2) > span { animation-delay: .08s; }
+        .hero-lede  { animation: rise-fade .8s var(--ease-out) .35s both; }
+        .hero-ctas  { animation: rise-fade .8s var(--ease-out) .5s both; }
+        .demo-frame { animation: tilt-in 1.4s var(--ease-out) .55s both; }
+        .chapters   { animation: rise-fade .8s var(--ease-out) 1.1s both; }
+
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            .hero h1 .line > span, .hero-lede, .hero-ctas, .chapters, .demo-frame { animation: none !important; }
+            .gallery-view img { transition: none; }
         }
 
-        /* Responsividade Básica */
-        @media (max-width: 900px) {
-            .hero, .details-content {
-                flex-direction: column;
-            }
-            .cards {
-                flex-direction: column;
-                align-items: center;
-            }
-            nav {
-                display: none; /* Em um projeto real, adicionar menu hamburger */
-            }
-            .hero-image, .details-image {
-                width: 100%;
-            }
-            .hero p { max-width: 100%; }
-            .features-wrapper {
-                clip-path: polygon(0 4vw, 100% 0, 100% 100%, 0 100%);
-            }
+        /* ─── Responsivo ─────────────────────────────────────────── */
+        @media (max-width: 960px) {
+            .site-nav { display: none; }
+            .fcards { flex-direction: column; align-items: center; }
+            .fcard { width: 100%; max-width: 420px; }
+            .gallery, .details { grid-template-columns: 1fr; gap: 32px; }
+            section.block { padding: 80px 0; }
+        }
+        @media (max-width: 640px) {
+            .hero { padding: 120px 0 90px; }
+            .logo img { height: 42px; }
+            .hero-lede { font-size: 16px; }
+            .demo-caption { flex-direction: column; gap: 2px; padding: 4px 6px 10px; }
+            .demo-caption .step-text { font-size: 13px; }
+            .chapter-tab { padding: 8px 10px; font-size: 13px; }
+            .chapter-tab .label { display: none; }
+            .method-groups { grid-template-columns: 1fr; }
         }
     </style>
 </head>
 <body>
 
-    <div class="container" id="topo">
-        <header>
-            <a class="logo" href="/" aria-label="MyTrees">
-                <img src="assets/logo.png" alt="MyTrees">
+    <header class="site-header">
+        <div class="bar">
+            <a class="logo" href="/" aria-label="MyTrees, página inicial">
+                <img src="assets/logo-header.png" alt="MyTrees" width="93" height="122">
             </a>
-            <nav>
+            <nav class="site-nav" aria-label="Seções">
                 <a href="#topo">Início</a>
+                <a href="#tutorial">Tutorial</a>
                 <a href="#recursos">Recursos</a>
                 <a href="#detalhes">Detalhes</a>
             </nav>
-            <a class="btn" href="/app">LOGIN</a>
-        </header>
+            <a class="btn btn-primary" href="/app">Login</a>
+        </div>
+    </header>
 
-        <section class="hero">
-            <div class="hero-content">
-                <div class="subtitle">Sistemática molecular &amp; filogenia</div>
-                <h1>Reconstrua a árvore evolutiva das suas sequências</h1>
-                <p>O MyTrees transforma alinhamentos de sequências ou matrizes de distância em
-                   árvores filogenéticas interativas — com sete métodos de reconstrução, cinco
-                   modelos evolutivos, suporte por bootstrap e visualização editável. Tudo no
-                   navegador, com motor em Python no servidor e em JavaScript localmente.</p>
-                <a class="btn" href="/app">COMEÇAR ANÁLISE</a>
-            </div>
-            <div class="hero-image img-placeholder">
-                <span>Sua imagem aqui<br>(adicione uma imagem)</span>
+    <main>
+        <!-- ─── Hero ─────────────────────────────────────────────── -->
+        <section class="hero" id="topo">
+            <canvas id="phylo-canvas" aria-hidden="true"></canvas>
+            <div class="wrap">
+                <div class="hero-copy">
+                    <h1>
+                        <span class="line"><span>Reconstrua a árvore evolutiva</span></span>
+                        <span class="line"><span>das suas sequências</span></span>
+                    </h1>
+                    <p class="hero-lede">Alinhamentos de DNA ou matrizes de distância viram árvores filogenéticas interativas, com oito métodos de reconstrução, seis modelos evolutivos e bootstrap, direto no navegador.</p>
+                    <div class="hero-ctas">
+                        <a class="btn btn-primary" href="/app">Começar análise</a>
+                        <a class="btn btn-ghost" href="#tutorial" id="watch-btn">
+                            <span class="play" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg></span>
+                            Ver o tutorial
+                        </a>
+                    </div>
+                </div>
+
+                <div class="demo-stage" id="tutorial">
+                    <div class="demo-frame">
+                        <div class="demo-caption" aria-live="polite">
+                            <span class="step-count" id="demo-count">Passo 1 de 5</span>
+                            <span class="step-text" id="demo-text">Na aba Matriz, cole as sequências e escolha o modelo</span>
+                        </div>
+                        <div class="demo-viewport" id="demo-viewport" role="img" aria-label="Demonstração animada do MyTrees: colar as sequências na aba Matriz, gerar a matriz de distâncias, construir a árvore na aba Árvore, ver as estatísticas e pedir uma interpretação à IA.">
+                            <div class="app" id="app" aria-hidden="true">
+                                <div class="app-top">
+                                    <div class="brand"><img src="assets/logo.png" alt="">MyTrees</div>
+                                    <div class="app-tabs">
+                                        <span data-v="matrix" class="on">Matriz</span>
+                                        <span data-v="tree">Árvore</span>
+                                        <span data-v="stats">Estatísticas</span>
+                                        <span data-v="ai">IA</span>
+                                    </div>
+                                </div>
+                                <div class="app-body">
+                                    <!-- Matriz (aba inicial do tutorial) -->
+                                    <div class="view v-matrix on" id="v-matrix">
+                                        <aside class="app-side">
+                                            <div class="side-title">Gerar matriz</div>
+                                            <div class="grp">
+                                                <label>Dados</label>
+                                                <div class="app-field app-textarea" id="mx-data"><span class="ph">Cole sequências (FASTA/PHYLIP), uma matriz de caracteres ou uma matriz de distâncias pronta.</span></div>
+                                            </div>
+                                            <div class="grp">
+                                                <label>Tipo de matriz</label>
+                                                <div class="seg"><span class="on">Distâncias</span><span>Caracteres</span></div>
+                                            </div>
+                                            <div class="grp">
+                                                <label>Modelo de distância</label>
+                                                <div class="app-field select" id="f-model"><span>Hamming (sem modelo molecular)</span>
+                                                    <div class="app-menu" id="m-model"><div>Hamming (sem modelo molecular)</div><div>p-distância (sem correção)</div><div>Jukes-Cantor (JC69)</div><div data-k="K2P">Kimura 2-parâmetros (K2P)</div><div>Felsenstein 1984 (F84)</div></div>
+                                                </div>
+                                            </div>
+                                            <div class="app-build" id="mx-build"><span class="spin"></span>Gerar matriz</div>
+                                            <div class="app-build ghost">Nova matriz em branco</div>
+                                        </aside>
+                                        <div class="mx-main">
+                                            <div class="mx-head">
+                                                <div><h4>Matriz de distâncias</h4><p class="sub" id="mx-sub"></p></div>
+                                                <div class="mx-actions">
+                                                    <span class="mx-btn ghost">Editar</span>
+                                                    <span class="mx-btn" id="mx-gen"><span class="spin"></span>Gerar árvore com esta matriz</span>
+                                                </div>
+                                            </div>
+                                            <div class="mx-strip">
+                                                <div><span>Táxons</span><b data-v="5">–</b></div>
+                                                <div><span>Distância mínima</span><b id="mx-min" data-v="0.0120">–</b></div>
+                                                <div><span>Distância média</span><b data-v="0.0345">–</b></div>
+                                                <div><span>Distância máxima</span><b data-v="0.0490">–</b></div>
+                                            </div>
+                                            <div class="mx-body">
+                                                <div class="mx-grid" id="mx-grid"></div>
+                                                <div class="mx-empty"><p>Cole ou carregue dados na barra lateral e clique em <b>Gerar matriz</b>.</p></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- Árvore -->
+                                    <div class="view v-tree" id="v-tree">
+                                        <aside class="app-side">
+                                            <div class="grp">
+                                                <label>Conteúdo do arquivo</label>
+                                                <div class="app-field app-textarea" id="f-data"><span class="ph">Cole sequências FASTA, PHYLIP ou uma árvore Newick…</span></div>
+                                            </div>
+                                            <div class="grp">
+                                                <label>Modelo de distância</label>
+                                                <div class="app-field select" id="f-tmodel"><span>Kimura 2-parâmetros (K2P)</span></div>
+                                            </div>
+                                            <div class="grp">
+                                                <label>Método de reconstrução</label>
+                                                <div class="app-field select" id="f-method"><span>UPGMA</span>
+                                                    <div class="app-menu" id="m-method"><div data-k="NJ">Neighbor Joining (NJ)</div><div>UPGMA</div><div>Máxima Parcimônia</div><div>Máxima Verossimilhança</div></div>
+                                                </div>
+                                            </div>
+                                            <div class="grp">
+                                                <label>Réplicas de bootstrap</label>
+                                                <div class="app-field select" id="f-boot"><span>Sem bootstrap</span>
+                                                    <div class="app-menu" id="m-boot"><div>Sem bootstrap</div><div data-k="100">100 réplicas</div><div>500 réplicas</div><div>1000 réplicas</div></div>
+                                                </div>
+                                            </div>
+                                            <div class="app-build" id="f-build"><span class="spin"></span>Construir árvore</div>
+                                        </aside>
+                                        <div class="tree-main">
+                                            <div class="toolbar">Topologia <i class="on"></i><i></i><i></i> Zoom <i></i><i></i><b id="tree-status"></b></div>
+                                            <div class="empty" id="tree-empty">Carregue seus dados e clique em Construir árvore.</div>
+                                            <svg viewBox="0 0 640 400" id="tree-svg">
+                                                <path class="br" pathLength="1" style="transition-delay:0s"   d="M40 273 V340 H430"/>
+                                                <path class="br" pathLength="1" style="transition-delay:0s"   d="M40 273 V207 H130"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.25s" d="M130 207 V270 H440"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.25s" d="M130 207 V145 H220"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.5s"  d="M220 145 V200 H455"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.5s"  d="M220 145 V90 H300"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.75s" d="M300 90 V60 H475"/>
+                                                <path class="br" pathLength="1" style="transition-delay:.75s" d="M300 90 V120 H462"/>
+                                                <path class="br" pathLength="1" style="transition-delay:0s"   d="M20 273 H40"/>
+                                                <text class="tip" x="484" y="65"  style="transition-delay:1.1s">Homo sapiens</text>
+                                                <text class="tip" x="471" y="125" style="transition-delay:1.15s">Pan troglodytes</text>
+                                                <text class="tip" x="464" y="205" style="transition-delay:1.2s">Gorilla gorilla</text>
+                                                <text class="tip" x="449" y="275" style="transition-delay:1.25s">Pongo abelii</text>
+                                                <text class="tip" x="439" y="345" style="transition-delay:1.3s">Hylobates lar</text>
+                                                <text class="bs" x="270" y="84"  style="transition-delay:1.5s">100</text>
+                                                <text class="bs" x="196" y="139" style="transition-delay:1.6s">98</text>
+                                                <text class="bs" x="102" y="201" style="transition-delay:1.7s">100</text>
+                                                <g class="tip" style="transition-delay:1.3s"><line class="scale" x1="40" y1="385" x2="120" y2="385"/><text x="72" y="400" style="font:400 11px var(--mono);font-style:normal;fill:#51646c">0.01</text></g>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <!-- Estatísticas -->
+                                    <div class="view v-stats" id="v-stats">
+                                        <h4>Estatísticas &amp; Frequências</h4>
+                                        <div class="st-grid">
+                                            <div class="scard">
+                                                <label>Frequência de nucleotídeos</label>
+                                                <div class="freq"><span>A</span><span class="sbar"><i style="--w:88%"></i></span><span>29,4%</span></div>
+                                                <div class="freq"><span>C</span><span class="sbar"><i style="--w:100%"></i></span><span>34,1%</span></div>
+                                                <div class="freq"><span>G</span><span class="sbar"><i style="--w:36%"></i></span><span>12,2%</span></div>
+                                                <div class="freq"><span>T</span><span class="sbar"><i style="--w:71%"></i></span><span>24,3%</span></div>
+                                            </div>
+                                            <div class="scard">
+                                                <label>Estatísticas da topologia</label>
+                                                <div class="row">Nº táxons <b>5</b></div>
+                                                <div class="row">Comprimento total <b>0.1235</b></div>
+                                                <div class="row">Profundidade máxima <b>0.0480</b></div>
+                                            </div>
+                                            <div class="scard">
+                                                <label>Métricas analíticas</label>
+                                                <div class="row">Método <b>NJ</b></div>
+                                                <div class="row">Distância média <b>0.0345</b></div>
+                                                <div class="row">Violações do triângulo <b>0</b></div>
+                                            </div>
+                                            <div class="scard wide" id="st-support">
+                                                <label>Suporte dos ramos (bootstrap)</label>
+                                                <div class="sup"><em>Homo sapiens + Pan troglodytes</em><span class="sbar coral"><i style="--w:100%"></i></span><span>100</span></div>
+                                                <div class="sup"><em>(Homo, Pan) + Gorilla gorilla</em><span class="sbar coral"><i style="--w:98%"></i></span><span>98</span></div>
+                                                <div class="sup"><em>Grandes símios + Pongo abelii</em><span class="sbar coral"><i style="--w:100%"></i></span><span>100</span></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- IA -->
+                                    <div class="view v-ai" id="v-ai">
+                                        <div class="chat">
+                                            <div class="bubble user" id="b-user">Interprete os clados desta árvore.</div>
+                                            <div class="bubble ai" id="b-ai"></div>
+                                        </div>
+                                        <div class="lit">
+                                            <h5>Bibliografia sugerida</h5>
+                                            <div class="card"><i></i><i></i><i class="s"></i></div>
+                                            <div class="card"><i></i><i></i><i class="s"></i></div>
+                                            <div class="card"><i></i><i></i><i class="s"></i></div>
+                                        </div>
+                                    </div>
+                                </div>
+<svg class="cursor" id="cursor" viewBox="0 0 22 22"><path d="M3 2l15 8.2-6.6 1.5L8.6 18z" fill="#fff" stroke="#143038" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="chapters">
+                        <div class="chapter-tabs" role="tablist" aria-label="Capítulos do tutorial" id="chapter-tabs"></div>
+                        <button class="demo-pause" id="demo-pause" type="button" aria-pressed="false" aria-label="Pausar tutorial">
+                            <svg class="i-pause" width="14" height="14" viewBox="0 0 14 14"><rect x="2" y="1" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
+                            <svg class="i-play" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5l9.5 5.5L3 12.5z" fill="currentColor"/></svg>
+                        </button>
+                    </div>
+                </div>
             </div>
         </section>
-    </div>
 
-    <section class="features-wrapper" id="recursos">
-        <div class="container">
-            <div class="features-header">
-                <h2>Da sequência à árvore publicável</h2>
-                <p>Um fluxo completo de sistemática molecular, sem instalar nada.</p>
-            </div>
-
-            <div class="cards">
-                <div class="card">
-                    <div class="card-img"><img src="assets/img1.png" alt="Microscópio"></div>
-                    <h3>Métodos científicos</h3>
-                    <p>NJ, UPGMA, WPGMA, Fitch-Margoliash, Evolução Mínima, Máxima Parcimônia e Máxima Verossimilhança.</p>
+        <!-- ─── Recursos ─────────────────────────────────────────── -->
+        <section class="block" id="recursos">
+            <div class="wrap">
+                <div class="block-head center">
+                    <h2>Da sequência à árvore publicável</h2>
+                    <p>Um fluxo completo de sistemática molecular, sem instalar nada.</p>
                 </div>
-                <div class="card">
-                    <div class="card-img"><img src="assets/img2.png" alt="DNA"></div>
-                    <h3>Dados moleculares</h3>
-                    <p>Entrada FASTA, PHYLIP e Newick. Distâncias sob os modelos JC69, K2P, F84, LogDet e p-distância.</p>
-                </div>
-                <div class="card">
-                    <div class="card-img"><img src="assets/img3.png" alt="Algoritmos"></div>
-                    <h3>Visualização interativa</h3>
-                    <p>Topologias retangular e circular, estilo por ramo, bootstrap e exportação em Newick e SVG.</p>
+                <div class="fcards">
+                    <article class="fcard" tabindex="0">
+                        <div class="fcard-img"><img src="assets/img2.png" alt="DNA"></div>
+                        <h3>Dados moleculares</h3>
+                        <div class="fcard-body"><div><p>Entrada FASTA, PHYLIP e Newick. Distâncias sob os modelos JC69, K2P, F84, TN93, LogDet e p-distância.</p></div></div>
+                    </article>
+                    <article class="fcard" tabindex="0">
+                        <div class="fcard-img"><img src="assets/icon-arvore.svg" alt="Árvore filogenética"></div>
+                        <h3>Visualização interativa</h3>
+                        <div class="fcard-body"><div><p>Topologias retangular e circular, estilo por ramo, bootstrap e exportação em Newick e SVG.</p></div></div>
+                    </article>
+                    <article class="fcard" tabindex="0">
+                        <div class="fcard-img"><img src="assets/img3.png" alt="Inteligência artificial"></div>
+                        <h3>Análise com IA</h3>
+                        <div class="fcard-body"><div><p>A IA lê a topologia da sua árvore e escreve uma discussão evolutiva sobre os clados. Depois, é só fazer perguntas sobre os resultados.</p></div></div>
+                    </article>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section class="details-section" id="detalhes">
-        <div class="container">
-            <div class="details-header">
-                <!-- subtitle removed -->
-                <h2>Métodos, modelos e estatística</h2>
-            </div>
-
-            <div class="details-content">
-                <div class="details-list">
-                    <div class="details-item">
-                        <h4>Sete métodos de reconstrução</h4>
-                        <p>Métodos de distância (Neighbor Joining, UPGMA, WPGMA, Fitch-Margoliash, Evolução Mínima),
-                           de caractere (Máxima Parcimônia, pelo algoritmo de Fitch) e probabilístico
-                           (Máxima Verossimilhança, com o pruning de Felsenstein).</p>
+        <!-- ─── Resultados (as imagens do antigo carrossel) ──────── -->
+        <section class="block gallery-sec" aria-labelledby="res-title">
+            <div class="wrap">
+                <div class="block-head">
+                    <h2 id="res-title">O que sai de cada análise</h2>
+                    <p>Árvores, matrizes e layouts prontos para conferir, editar e exportar.</p>
+                </div>
+                <div class="gallery" id="gallery">
+                    <div class="gallery-view">
+                        <img class="on" src="assets/hero-tree.svg" alt="Árvore filogenética de primatas com valores de bootstrap e alinhamento de DNA">
+                        <img src="assets/matriz-distancias.svg" alt="Matriz de distâncias em forma de mapa de calor" loading="lazy">
+                        <img src="assets/matriz-caracteres.svg" alt="Matriz de caracteres morfológicos" loading="lazy">
+                        <img src="assets/cladograma-inclinado.svg" alt="Cladograma inclinado de vertebrados" loading="lazy">
+                        <button class="g-arrow prev" type="button" aria-label="Imagem anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+                        <button class="g-arrow next" type="button" aria-label="Próxima imagem"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+                        <div class="g-dots" aria-label="Escolher imagem">
+                            <button type="button" aria-label="Imagem 1" aria-current="true"><i></i></button>
+                            <button type="button" aria-label="Imagem 2"><i></i></button>
+                            <button type="button" aria-label="Imagem 3"><i></i></button>
+                            <button type="button" aria-label="Imagem 4"><i></i></button>
+                        </div>
                     </div>
-                    <div class="details-item">
-                        <h4>Cinco modelos evolutivos e bootstrap</h4>
-                        <p>Corrija a saturação com p-distância, JC69, K2P, F84 ou LogDet, com frequências de bases
-                           calculadas empiricamente. Avalie o suporte dos ramos com 100, 500 ou 1000 réplicas de bootstrap.</p>
-                    </div>
-                    <div class="details-item">
-                        <h4>Visualização, estatística e exportação</h4>
-                        <p>Reenraíze, rotacione e colapse clados; ajuste rótulos e estilo dos ramos; consulte o mapa de
-                           distâncias e as frequências de bases; e exporte em Newick ou SVG vetorial.</p>
-                    </div>
-                </div>
-                <div class="details-image img-placeholder">
-                    <span>Sua imagem aqui<br>(adicione uma imagem)</span>
+                    <ul class="gallery-list" role="tablist" aria-label="Exemplos de resultados">
+                        <li><button role="tab" aria-selected="true"><strong>Filograma com bootstrap</strong>Árvore retangular com suporte dos ramos, escala e o alinhamento ao lado.</button></li>
+                        <li><button role="tab" aria-selected="false"><strong>Matriz de distâncias</strong>Mapa de calor com as distâncias par a par, exportável em CSV, PHYLIP e NEXUS.</button></li>
+                        <li><button role="tab" aria-selected="false"><strong>Matriz de caracteres</strong>Estados por táxon, com dados ausentes e inaplicáveis, para análise por parcimônia.</button></li>
+                        <li><button role="tab" aria-selected="false"><strong>Cladograma inclinado</strong>Além dos layouts retangular e circular, a topologia em ramos diagonais.</button></li>
+                    </ul>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
+
+        <!-- ─── Detalhes ─────────────────────────────────────────── -->
+        <section class="block" id="detalhes">
+            <div class="wrap">
+                <div class="block-head">
+                    <h2>Métodos, modelos e estatística</h2>
+                </div>
+                <div class="details">
+                    <div class="details-list">
+                        <div class="details-item">
+                            <h3>Oito métodos de reconstrução</h3>
+                            <p>Métodos de distância, de caractere e probabilístico, lado a lado.</p>
+                            <dl class="method-groups">
+                                <div><dt>Distância</dt><dd>Neighbor Joining, BIONJ<br>UPGMA, WPGMA<br>Fitch-Margoliash<br>Evolução Mínima</dd></div>
+                                <div><dt>Caractere</dt><dd>Máxima Parcimônia<br>(TBR e ratchet)</dd></div>
+                                <div><dt>Probabilístico</dt><dd>Máxima Verossimilhança<br>(GTR, Mk, +G4, SH-aLRT)</dd></div>
+                            </dl>
+                        </div>
+                        <div class="details-item">
+                            <h3>Seis modelos evolutivos e bootstrap</h3>
+                            <p>Corrija a saturação com frequências de bases calculadas empiricamente e avalie o suporte dos ramos com 100, 500 ou 1000 réplicas de bootstrap.</p>
+                            <div class="chips"><span>p-distância</span><span>JC69</span><span>K2P</span><span>F84</span><span>TN93</span><span>LogDet</span></div>
+                        </div>
+                        <div class="details-item">
+                            <h3>Visualização, estatística e exportação</h3>
+                            <p>Reenraíze, rotacione e colapse clados; ajuste rótulos e estilo dos ramos; consulte o mapa de distâncias e as frequências de bases; e exporte em Newick ou SVG vetorial.</p>
+                        </div>
+                    </div>
+                    <div class="details-image">
+                        <img src="assets/circular-tree.svg" alt="Árvore filogenética circular com quatro clados destacados" loading="lazy">
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
 
     <footer>
-        <div class="footer-cta">
+        <div class="wrap footer-cta">
             <h2>Pronto para construir sua filogenia?</h2>
             <p>Crie uma conta gratuita e comece a analisar suas sequências agora mesmo.</p>
-            <a class="btn" href="/app">ENTRAR NO MYTREES</a>
+            <a class="btn btn-primary" href="/app">Entrar no MyTrees</a>
         </div>
-        <div class="footer-bar">
-            MyTrees · Análise &amp; edição filogenética · Python · Flask · JavaScript
-        </div>
+        <div class="footer-bar">MyTrees, análise e edição filogenética. Feito com Python, Flask e JavaScript.</div>
     </footer>
 
+    <script>
+    (function () {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const $ = (s, r = document) => r.querySelector(s);
+        const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+        /* ═══ Fundo: árvore filogenética radial com pulsos de luz ═══════════ */
+        (function phyloBackground() {
+            const canvas = $('#phylo-canvas');
+            const hero = $('.hero');
+            if (!canvas || !canvas.getContext) return;
+            const ctx = canvas.getContext('2d');
+            let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, R = 0;
+            let nodes = [], leaves = [], base = null, pulses = [], running = false, visible = true, last = 0;
+
+            // árvore pseudoaleatória, sempre igual (semente fixa)
+            let seed = 7;
+            const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            function grow(depth, parent) {
+                const n = { parent, kids: [], depth };
+                nodes.push(n);
+                const split = depth < 2 || (depth < 9 && rnd() < 0.78 - depth * 0.035);
+                if (split) { n.kids.push(grow(depth + 1, n), grow(depth + 1, n)); }
+                else leaves.push(n);
+                return n;
+            }
+            const root = grow(0, null);
+            const maxDepth = Math.max(...leaves.map(l => l.depth));
+            leaves.forEach((l, i) => { l.a = (i / leaves.length) * Math.PI * 2; });
+            (function setAngles(n) {
+                if (!n.kids.length) return n.a;
+                const as = n.kids.map(setAngles);
+                n.a = (as[0] + as[as.length - 1]) / 2;
+                n.a0 = as[0]; n.a1 = as[as.length - 1];
+                return n.a;
+            })(root);
+            nodes.forEach(n => { n.r = n.depth / maxDepth; });   // raio relativo
+            leaves.forEach(l => { l.r = 1; });
+
+            const pt = (a, r) => [cx + Math.cos(a) * r * R, cy + Math.sin(a) * r * R];
+
+            function layout() {
+                const rect = hero.getBoundingClientRect();
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                W = rect.width; H = rect.height;
+                canvas.width = W * dpr; canvas.height = H * dpr;
+                const frame = $('.demo-frame').getBoundingClientRect();
+                cx = W / 2;
+                cy = frame.top - rect.top + frame.height * 0.5;
+                R = Math.max(W, H) * 0.82;
+                drawBase();
+            }
+
+            function drawBase() {
+                base = document.createElement('canvas');
+                base.width = canvas.width; base.height = canvas.height;
+                const b = base.getContext('2d');
+                b.scale(dpr, dpr);
+                b.lineWidth = 1;
+                nodes.forEach(n => {
+                    if (!n.kids.length) return;
+                    const alpha = 0.05 + 0.13 * (1 - n.r);
+                    b.strokeStyle = `rgba(92, 200, 200, ${alpha})`;
+                    // arco que une os filhos
+                    b.beginPath();
+                    b.arc(cx, cy, n.r * R, n.a0, n.a1);
+                    b.stroke();
+                    // ramos radiais até os filhos
+                    n.kids.forEach(k => {
+                        const [x1, y1] = pt(k.a, n.r), [x2, y2] = pt(k.a, k.r);
+                        b.beginPath(); b.moveTo(x1, y1); b.lineTo(x2, y2); b.stroke();
+                    });
+                });
+                // véu para a manchete ficar limpa
+                const g = b.createRadialGradient(cx, cy, 0, cx, cy, R * 0.32);
+                g.addColorStop(0, 'rgba(7,44,58,0.55)'); g.addColorStop(1, 'rgba(7,44,58,0)');
+                b.fillStyle = g; b.fillRect(0, 0, W, H);
+                paint(0);
+            }
+
+            // caminho raiz → folha como lista de pontos (arcos + segmentos radiais)
+            function pathTo(leaf) {
+                const chain = [];
+                for (let n = leaf; n; n = n.parent) chain.unshift(n);
+                const pts = [pt(chain[0].a, 0)];
+                for (let i = 1; i < chain.length; i++) {
+                    const p = chain[i - 1], c = chain[i];
+                    const steps = Math.max(2, Math.ceil(Math.abs(c.a - p.a) * p.r * 18));
+                    for (let s = 1; s <= steps; s++) pts.push(pt(p.a + (c.a - p.a) * s / steps, p.r));
+                    pts.push(pt(c.a, c.r));
+                }
+                let len = 0;
+                const acc = [0];
+                for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); acc.push(len); }
+                return { pts, acc, len };
+            }
+            function spawn() {
+                const leaf = leaves[Math.floor(Math.random() * leaves.length)];
+                const p = pathTo(leaf);
+                pulses.push({ ...p, t: 0, speed: 0.22 + Math.random() * 0.12, coral: Math.random() < 0.12 });
+            }
+            function at(p, d) {
+                let i = 1; while (i < p.acc.length && p.acc[i] < d) i++;
+                if (i >= p.pts.length) return p.pts[p.pts.length - 1];
+                const a = p.pts[i - 1], b = p.pts[i], seg = p.acc[i] - p.acc[i - 1] || 1, f = (d - p.acc[i - 1]) / seg;
+                return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+            }
+            function paint(dt) {
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (base) ctx.drawImage(base, 0, 0);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.lineCap = 'round';
+                pulses.forEach(p => {
+                    p.t += dt * p.speed;
+                    const head = p.t * p.len, tail = Math.max(0, head - 140);
+                    const color = p.coral ? '240,108,83' : '138,232,232';
+                    for (let k = 0; k < 10; k++) {
+                        const d0 = tail + (head - tail) * k / 10, d1 = tail + (head - tail) * (k + 1) / 10;
+                        const a = at(p, d0), b = at(p, d1);
+                        ctx.strokeStyle = `rgba(${color}, ${0.08 + 0.7 * (k / 10)})`;
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+                    }
+                    const h = at(p, head);
+                    ctx.fillStyle = `rgba(${color}, 0.95)`;
+                    ctx.beginPath(); ctx.arc(h[0], h[1], 2, 0, Math.PI * 2); ctx.fill();
+                });
+                pulses = pulses.filter(p => p.t < 1.15);
+            }
+            function loop(now) {
+                if (!running) return;
+                const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+                last = now;
+                if (pulses.length < 7 && Math.random() < dt * 3.2) spawn();
+                paint(dt);
+                requestAnimationFrame(loop);
+            }
+            function setRunning(on) {
+                if (reduceMotion) on = false;
+                if (on === running) return;
+                running = on; last = 0;
+                if (on) requestAnimationFrame(loop);
+            }
+
+            layout();
+            let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 150); });
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+            new IntersectionObserver(([e]) => { visible = e.isIntersecting; setRunning(visible && !document.hidden); }).observe(hero);
+            document.addEventListener('visibilitychange', () => setRunning(visible && !document.hidden));
+        })();
+
+        /* ═══ Tutorial animado ══════════════════════════════════════════════ */
+        (function tutorial() {
+            const app = $('#app'), viewport = $('#demo-viewport');
+            if (!app) return;
+            const cursor = $('#cursor');
+
+            // escala o app (desenhado em 1000 × 600) para o tamanho do quadro
+            let scale = 1;
+            const fit = () => { scale = viewport.clientWidth / 1000; app.style.transform = `scale(${scale})`; };
+            new ResizeObserver(fit).observe(viewport); fit();
+
+            const FASTA = [
+                '>Homo_sapiens',      'ATGCCCCAACTAAATACTACCGTATGGCCCACCATA',
+                '>Pan_troglodytes',   'ATGCCCCAACTAAATACCGCCGTATGACCCACCATA',
+                '>Gorilla_gorilla',   'ATGCCCCAACTAAATACCGCCGTATGACCCACCATA',
+                '>Pongo_abelii',      'ATGCCCCAACTAAACACTACCGTATGGCCCACCATA',
+                '>Hylobates_lar',     'ATGCCCCAACCAAACACCACCGTATGACCCACCATA'
+            ];
+            const TAXA = ['Homo sapiens', 'Pan troglodytes', 'Gorilla gorilla', 'Pongo abelii', 'Hylobates lar'];
+            const D = [
+                [0, .012, .019, .035, .048],
+                [.012, 0, .020, .036, .049],
+                [.019, .020, 0, .034, .047],
+                [.035, .036, .034, 0, .045],
+                [.048, .049, .047, .045, 0]
+            ];
+            const AI_TEXT = 'Homo sapiens e Pan troglodytes formam o clado mais próximo, com 100% de bootstrap. Gorilla gorilla é o grupo-irmão desse par (98%), e Pongo abelii se separa antes: um padrão compatível com a radiação dos grandes símios africanos.';
+
+            // mesma ordem de uso da ferramenta
+            const CHAPTERS = [
+                { label: 'Dados',        text: 'Na aba Matriz, cole as sequências e escolha o modelo',  dur: 8400 },
+                { label: 'Matriz',       text: 'Gere a matriz de distâncias par a par',                 dur: 5000 },
+                { label: 'Árvore',       text: 'Na aba Árvore, escolha o método e construa a árvore',   dur: 8800 },
+                { label: 'Estatísticas', text: 'Confira frequências, topologia e suporte dos ramos',    dur: 5600 },
+                { label: 'IA',           text: 'Peça à IA uma leitura evolutiva dos clados',            dur: 7600 }
+            ];
+
+            // matriz (cabeçalho + células)
+            const grid = $('#mx-grid');
+            const max = .049;
+            const color = r => { const a = [238, 246, 247], b = [15, 76, 100]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * r)).join(',')})`; };
+            grid.innerHTML = '<div class="h"></div>' + TAXA.map(t => `<div class="h">${t.split(' ')[0]}</div>`).join('') +
+                TAXA.map((t, i) => `<div class="rl">${t}</div>` + D[i].map((v, j) =>
+                    i === j ? `<div class="c d" data-i="${i}" data-j="${j}">0</div>` : `<div class="c" data-i="${i}" data-j="${j}" data-bg="${color(v / max)}" data-fg="${v / max > .55 ? '#fff' : '#143038'}">${v.toFixed(4)}</div>`).join('')).join('');
+
+            // ── estado ──
+            const el = {
+                mxData: $('#mx-data'), data: $('#f-data'), model: $('#f-model'), method: $('#f-method'), boot: $('#f-boot'),
+                mxBuild: $('#mx-build'), build: $('#f-build'), gen: $('#mx-gen'),
+                mModel: $('#m-model'), mMethod: $('#m-method'), mBoot: $('#m-boot'),
+                matrixV: $('#v-matrix'), treeV: $('#v-tree'), statsV: $('#v-stats'), aiV: $('#v-ai'),
+                svg: $('#tree-svg'), empty: $('#tree-empty'), status: $('#tree-status'), mxSub: $('#mx-sub'),
+                bUser: $('#b-user'), bAi: $('#b-ai'), cards: $$('.lit .card')
+            };
+            const VIEWS = { matrix: el.matrixV, tree: el.treeV, stats: el.statsV, ai: el.aiV };
+            const setView = v => {
+                Object.entries(VIEWS).forEach(([k, n]) => n.classList.toggle('on', k === v));
+                $$('.app-tabs span').forEach(s => s.classList.toggle('on', s.dataset.v === v));
+            };
+            const setData = full => {
+                el.mxData.innerHTML = full ? FASTA.join('\n') : '<span class="ph">Cole sequências (FASTA/PHYLIP), uma matriz de caracteres ou uma matriz de distâncias pronta.</span>';
+                el.data.innerHTML = full ? FASTA.join('\n') : '<span class="ph">Cole sequências FASTA, PHYLIP ou uma árvore Newick…</span>';
+            };
+            const setModel = on => { el.model.firstChild.textContent = on ? 'Kimura 2-parâmetros (K2P)' : 'Hamming (sem modelo molecular)'; };
+            const setTreeSel = on => {
+                el.method.firstChild.textContent = on ? 'Neighbor Joining (NJ)' : 'UPGMA';
+                el.boot.firstChild.textContent = on ? '100 réplicas' : 'Sem bootstrap';
+            };
+            const fillCell = (c, on) => { c.style.background = on ? c.dataset.bg : ''; c.style.color = on ? c.dataset.fg : ''; };
+            const setMatrixShell = on => {   // estrutura da matriz calculada (sem as cores)
+                el.matrixV.classList.toggle('computed', on);
+                el.mxSub.textContent = on ? 'Modelo K2P, origem: sequências' : '';
+                $$('.mx-strip b', el.matrixV).forEach(b => { b.textContent = on ? b.dataset.v : '–'; });
+            };
+            const setMatrix = on => { setMatrixShell(on); $$('.c[data-bg]', grid).forEach(c => fillCell(c, on)); };
+            const setTree = on => {
+                el.svg.classList.toggle('drawn', on);
+                el.empty.style.opacity = on ? 0 : 1;
+                el.status.textContent = on ? 'NJ · K2P · 100 réplicas' : '';
+            };
+            const setStats = on => el.statsV.classList.toggle('filled', on);
+            const setAI = on => {
+                el.bUser.classList.toggle('show', on); el.bAi.classList.toggle('show', on);
+                el.bAi.textContent = on ? AI_TEXT : '';
+                el.cards.forEach(c => c.classList.toggle('show', on));
+            };
+            // capítulos: 0 Dados → 1 Matriz → 2 Árvore → 3 Estatísticas → 4 IA
+            function resetTo(n) {   // estado no início do capítulo n, sem animação
+                app.classList.add('no-anim');
+                setData(n >= 1);
+                setModel(n >= 1);
+                setMatrix(n >= 2);
+                setTreeSel(n >= 3);
+                setTree(n >= 3);
+                setStats(false);
+                setAI(false);
+                [el.mModel, el.mMethod, el.mBoot].forEach(m => m.classList.remove('open'));
+                [el.mxData, el.data, el.model, el.method, el.boot].forEach(f => f.classList.remove('focus'));
+                [el.mxBuild, el.build, el.gen].forEach(b => b.classList.remove('busy', 'press'));
+                $$('.app-menu .hl').forEach(o => o.classList.remove('hl'));
+                setView(n <= 2 ? 'matrix' : 'tree');   // cada capítulo clica na aba que precisa
+                void app.offsetWidth;
+                app.classList.remove('no-anim');
+            }
+            function finalState(n) {   // estado no fim do capítulo n (para movimento reduzido)
+                app.classList.add('no-anim');
+                setData(true); setModel(true); setMatrix(n >= 1); setTreeSel(n >= 2); setTree(n >= 2); setStats(n >= 3); setAI(n >= 4);
+                setView(['matrix', 'matrix', 'tree', 'stats', 'ai'][n]);
+                void app.offsetWidth; app.classList.remove('no-anim');
+            }
+
+            // ── relógio pausável ──
+            let paused = false, token = 0, current = 0, elapsed = 0;
+            const wait = (ms, tk) => new Promise((res, rej) => {
+                let left = ms, lastT = performance.now();
+                (function f(now) {
+                    if (tk !== token) return rej(new Error('cancel'));
+                    if (!paused) left -= now - lastT;
+                    lastT = now;
+                    left <= 0 ? res() : requestAnimationFrame(f);
+                })(lastT);
+            });
+            const pos = (node, dx = 0.5, dy = 0.5) => {
+                const a = app.getBoundingClientRect(), r = node.getBoundingClientRect();
+                return [(r.left - a.left + r.width * dx) / scale, (r.top - a.top + r.height * dy) / scale];
+            };
+            const moveTo = (node, dx, dy) => { const [x, y] = pos(node, dx, dy); cursor.style.transform = `translate(${x - 3}px, ${y - 2}px)`; };
+            const click = () => { cursor.classList.remove('click'); void cursor.getBoundingClientRect(); cursor.classList.add('click'); };
+
+            async function chapter(n, tk) {
+                const w = ms => wait(ms, tk);
+                // abre um select simulado e escolhe a opção marcada com data-k
+                const pick = async (field, menu, key, label) => {
+                    moveTo(field, .7); await w(850); click(); field.classList.add('focus'); menu.classList.add('open'); await w(450);
+                    const opt = $(`[data-k="${key}"]`, menu); moveTo(opt, .4); await w(650); opt.classList.add('hl'); await w(220); click();
+                    field.firstChild.textContent = label; menu.classList.remove('open'); field.classList.remove('focus'); opt.classList.remove('hl');
+                };
+                const press = async (btn, busyMs) => {
+                    moveTo(btn, .5); await w(850); click(); btn.classList.add('press'); await w(140);
+                    btn.classList.remove('press'); btn.classList.add('busy'); await w(busyMs); btn.classList.remove('busy');
+                };
+                const openTab = async v => { moveTo($(`.app-tabs span[data-v="${v}"]`)); await w(800); click(); setView(v); await w(400); };
+
+                if (n === 0) {   // Dados, na aba Matriz
+                    const box = el.mxData;
+                    moveTo(box, .5, .4); await w(950); click(); box.classList.add('focus');
+                    box.innerHTML = '<span class="caret"></span>'; await w(300);
+                    let typed = '';
+                    for (const line of FASTA) {
+                        const step = line.startsWith('>') ? 1 : 6;
+                        for (let i = 0; i < line.length; i += step) {
+                            box.innerHTML = typed + line.slice(0, i + step) + '<span class="caret"></span>';
+                            await w(line.startsWith('>') ? 26 : 30);
+                        }
+                        typed += line + '\n';
+                    }
+                    box.textContent = typed.trim(); box.classList.remove('focus');
+                    el.data.textContent = typed.trim();   // os dados valem para todas as abas
+                    await w(400);
+                    await pick(el.model, el.mModel, 'K2P', 'Kimura 2-parâmetros (K2P)');
+                }
+                if (n === 1) {   // gerar a matriz
+                    await press(el.mxBuild, 700);
+                    setMatrixShell(true);
+                    const cells = $$('.c[data-bg]', grid);
+                    for (let wave = 1; wave <= 8; wave++) {
+                        cells.filter(c => (+c.dataset.i) + (+c.dataset.j) === wave).forEach(c => fillCell(c, true));
+                        await w(130);
+                    }
+                    moveTo($('#mx-min'), .6); await w(1000);
+                }
+                if (n === 2) {   // árvore, na aba Árvore
+                    await openTab('tree');
+                    await pick(el.method, el.mMethod, 'NJ', 'Neighbor Joining (NJ)'); await w(250);
+                    await pick(el.boot, el.mBoot, '100', '100 réplicas'); await w(250);
+                    await press(el.build, 900);
+                    setTree(true);
+                    moveTo(el.svg, .78, .55); await w(2000);
+                }
+                if (n === 3) {   // estatísticas
+                    await openTab('stats');
+                    setStats(true);
+                    moveTo($('#st-support'), .62, .55); await w(1600);
+                }
+                if (n === 4) {   // IA
+                    await openTab('ai');
+                    el.bUser.classList.add('show'); await w(700);
+                    el.bAi.classList.add('show'); moveTo(el.bAi, .9, .9);
+                    const words = AI_TEXT.split(' ');
+                    for (let i = 1; i <= words.length; i++) { el.bAi.textContent = words.slice(0, i).join(' '); await w(70); }
+                    for (const c of el.cards) { c.classList.add('show'); await w(220); }
+                }
+            }
+
+            // ── abas de capítulo ──
+            const tabsBox = $('#chapter-tabs');
+            tabsBox.innerHTML = CHAPTERS.map((c, i) =>
+                `<button class="chapter-tab" role="tab" type="button" aria-selected="${i === 0}" data-i="${i}"><span class="n">${i + 1}</span><span class="label">${c.label}</span><span class="bar"><i></i></span></button>`).join('');
+            const tabs = $$('.chapter-tab', tabsBox);
+            const caption = (n) => { $('#demo-count').textContent = `Passo ${n + 1} de ${CHAPTERS.length}`; $('#demo-text').textContent = CHAPTERS[n].text; };
+            function select(n) {
+                tabs.forEach((t, i) => { t.setAttribute('aria-selected', String(i === n)); t.querySelector('i').style.width = '0%'; });
+                caption(n);
+            }
+
+            async function play(n) {
+                const tk = ++token;
+                current = n; elapsed = 0; select(n);
+                if (reduceMotion) { finalState(n); return; }
+                resetTo(n);
+                try {
+                    await Promise.all([chapter(n, tk), wait(CHAPTERS[n].dur, tk)]);
+                    await wait(500, tk);
+                    play((n + 1) % CHAPTERS.length);
+                } catch (e) { /* capítulo trocado ou cancelado */ }
+            }
+
+            // barra de progresso do capítulo atual (pausável)
+            let lastP = 0;
+            (function progress(now) {
+                if (lastP && !paused) elapsed += now - lastP;
+                lastP = now;
+                const t = tabs[current];
+                if (t && !reduceMotion) t.querySelector('i').style.width = Math.min(100, elapsed / CHAPTERS[current].dur * 100) + '%';
+                requestAnimationFrame(progress);
+            })(performance.now());
+
+            tabs.forEach(t => t.addEventListener('click', () => play(+t.dataset.i)));
+            tabsBox.addEventListener('keydown', e => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                const n = (current + (e.key === 'ArrowRight' ? 1 : CHAPTERS.length - 1)) % CHAPTERS.length;
+                play(n); tabs[n].focus();
+            });
+
+            const pauseBtn = $('#demo-pause');
+            let userPaused = false, offscreen = false;
+            const applyPause = () => {
+                paused = userPaused || offscreen || document.hidden;
+                pauseBtn.setAttribute('aria-pressed', String(userPaused));
+                pauseBtn.setAttribute('aria-label', userPaused ? 'Continuar tutorial' : 'Pausar tutorial');
+            };
+            pauseBtn.addEventListener('click', () => { userPaused = !userPaused; applyPause(); });
+            new IntersectionObserver(([e]) => { offscreen = !e.isIntersecting; applyPause(); }, { threshold: 0.25 }).observe(viewport);
+            document.addEventListener('visibilitychange', applyPause);
+
+            // "Ver o tutorial" recomeça do primeiro passo
+            $('#watch-btn').addEventListener('click', () => { userPaused = false; applyPause(); play(0); });
+
+            if (reduceMotion) { pauseBtn.hidden = true; finalState(0); select(0); }
+            else setTimeout(() => play(0), 1600);   // começa depois da entrada do hero
+        })();
+
+        /* ═══ Galeria de resultados ═════════════════════════════════════════ */
+        (function gallery() {
+            const root = $('#gallery');
+            if (!root) return;
+            const imgs = $$('.gallery-view img', root), btns = $$('.gallery-list button', root), dots = $$('.g-dots button', root);
+            const DELAY = 6000, N = imgs.length;
+            let i = 0, hold = false, acc = 0, lastT = 0;
+            function show(n) {
+                i = (n + N) % N; acc = 0;
+                imgs.forEach((im, k) => im.classList.toggle('on', k === i));
+                btns.forEach((b, k) => b.setAttribute('aria-selected', String(k === i)));
+                dots.forEach((d, k) => { d.toggleAttribute('aria-current', k === i); if (k === i) d.setAttribute('aria-current', 'true'); d.querySelector('i').style.transform = 'scaleX(0)'; });
+            }
+            btns.forEach((b, k) => b.addEventListener('click', () => show(k)));
+            dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
+            $('.g-arrow.prev', root).addEventListener('click', () => show(i - 1));
+            $('.g-arrow.next', root).addEventListener('click', () => show(i + 1));
+            // deslizar no celular
+            let sx = null;
+            const view = $('.gallery-view', root);
+            view.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+            view.addEventListener('touchend', e => {
+                if (sx === null) return;
+                const dx = e.changedTouches[0].clientX - sx; sx = null;
+                if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1));
+            });
+            root.addEventListener('mouseenter', () => hold = true);
+            root.addEventListener('mouseleave', () => hold = false);
+            root.addEventListener('focusin', () => hold = true);
+            root.addEventListener('focusout', () => hold = false);
+            if (reduceMotion) return;
+            (function tick(now) {
+                if (lastT && !hold && !document.hidden) acc += now - lastT;
+                lastT = now;
+                dots[i].querySelector('i').style.transform = `scaleX(${Math.min(1, acc / DELAY)})`;
+                if (acc >= DELAY) show(i + 1);
+                requestAnimationFrame(tick);
+            })(performance.now());
+        })();
+    })();
+    </script>
 </body>
 </html>

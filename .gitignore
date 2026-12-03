@@ -30,3 +30,6 @@ Thumbs.db
 build/
 dist/
 *.spec
+
+# Copias locais de seguranca
+_reserva/

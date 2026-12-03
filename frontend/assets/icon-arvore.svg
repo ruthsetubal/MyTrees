@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Árvore filogenética">
+  <g fill="none" stroke="#1e3a4c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 45.5H22"/>
+    <path d="M22 25V66M22 25H50M22 66H42"/>
+    <path d="M50 16V34M50 16H77M50 34H77"/>
+    <path d="M42 54V78M42 54H77M42 78H62"/>
+    <path d="M62 70V86M62 70H77M62 86H77"/>
+  </g>
+  <circle cx="22" cy="45.5" r="4.5" fill="#f2764f"/>
+  <circle cx="84" cy="16" r="7" fill="#36a99c"/>
+  <circle cx="84" cy="34" r="7" fill="#36a99c"/>
+  <circle cx="84" cy="54" r="7" fill="#f2764f"/>
+  <circle cx="84" cy="70" r="7" fill="#1e3a4c"/>
+  <circle cx="84" cy="86" r="7" fill="#36a99c"/>
+</svg>

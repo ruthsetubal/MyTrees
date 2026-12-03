@@ -44,7 +44,7 @@ try:
         ]
     else:
         _env_candidates = [
-            os.path.join(os.path.dirname(BASE_DIR), '.env'),
+            os.path.join(os.path.dirname(os.path.normpath(BASE_DIR)), '.env'),
         ]
     for _env_path in _env_candidates:
         if os.path.isfile(_env_path):
@@ -110,7 +110,9 @@ def test_connection():
         'status': 'connected',
         'message': 'MyTrees Backend Server is Active!',
         'engine': 'Python v3 (Flask)',
-        'capabilities': ['none/hamming', 'p-distance', 'JC69', 'K2P', 'F84', 'LogDet', 'UPGMA', 'WPGMA', 'NJ', 'Maximum Parsimony', 'Maximum Likelihood']
+        'capabilities': ['none/hamming', 'p-distance', 'JC69', 'K2P', 'F84', 'TN93', 'LogDet', 'UPGMA', 'WPGMA', 'NJ',
+                         'BIONJ', 'Fitch-Margoliash', 'Minimum Evolution', 'Maximum Parsimony',
+                         'Maximum Likelihood (GTR family, Mk/Mkv, +G4, SH-aLRT)']
     })
 
 @app.route('/api/build_tree', methods=['POST', 'OPTIONS'])
@@ -124,14 +126,14 @@ def build_tree():
     # 1. Inputs
     input_type = data.get('inputType', 'alignment')  # 'alignment' or 'matrix'
     method = data.get('method', 'NJ')              # NJ, UPGMA, WPGMA, FM, ME, MP, ML
-    model = data.get('model', 'JC69')              # JC69, K2P, F84, LogDet, p-distance
+    model = data.get('model', 'JC69')              # JC69, K2P, F84, TN93, LogDet, p-distance, none
     try:
         bootstrap = int(data.get('bootstrap', 0) or 0)
     except (TypeError, ValueError):
         bootstrap = 0
 
     # Distance-based methods that work on a distance matrix (and support bootstrap)
-    DISTANCE_METHODS = ('NJ', 'UPGMA', 'WPGMA', 'FM', 'ME')
+    DISTANCE_METHODS = ('NJ', 'BIONJ', 'UPGMA', 'WPGMA', 'FM', 'ME')
 
     def build_distance_tree(t, m):
         if method == 'UPGMA':
@@ -142,6 +144,8 @@ def build_tree():
             return mytrees.fitch_margoliash(t, m)
         if method == 'ME':
             return mytrees.minimum_evolution(t, m)
+        if method == 'BIONJ':
+            return mytrees.bionj(t, m)
         return mytrees.neighbor_joining(t, m)
     
     # 2. Logic based on input type
@@ -167,11 +171,16 @@ def build_tree():
                 
             # Clean seqs keys and values
             seqs = {k.strip(): v.replace(" ", "").upper() for k, v in seqs.items() if k.strip()}
-            
-            # Automatically pad unaligned sequences to max length to prevent IndexError
-            if seqs:
-                max_len = max(len(s) for s in seqs.values())
-                seqs = {k: v.ljust(max_len, '-') for k, v in seqs.items()}
+
+            # Matriz/alinhamento precisa ter o mesmo nº de caracteres em todas as
+            # linhas. Antes as linhas curtas eram completadas com '-' sem aviso,
+            # o que escondia leituras erradas e sequências não alinhadas.
+            lens = {k: len(v) for k, v in seqs.items()}
+            if seqs and len(set(lens.values())) > 1:
+                common = max(set(lens.values()), key=list(lens.values()).count)
+                bad = [f'{k} ({n})' for k, n in lens.items() if n != common][:6]
+                return jsonify({'error': f'As linhas não têm o mesmo número de caracteres (a maioria tem {common}). '
+                                         f'Confira: {", ".join(bad)}. Sequências de DNA precisam estar alinhadas.'}), 400
                 
             if len(seqs) < 2:
                 return jsonify({'error': 'Você precisa fornecer pelo menos 2 sequências (táxons) para construir uma árvore filogenética.'}), 400
@@ -183,66 +192,69 @@ def build_tree():
             taxa, matrix, matrix_stats = mytrees.compute_distance_matrix(seqs, model)
 
             # Build tree
-            if bootstrap > 0 and method in ('UPGMA', 'WPGMA', 'NJ', 'MP'):
-                # Bootstrap resampling annotates internal nodes with support (%)
-                tree = mytrees.bootstrap_support(seqs, bootstrap, method, model)
+            outgroup = data.get('outgroup')
+            reps = data.get('parsimonyReps')
+            parsimony_options = {
+                'intensity': data.get('parsimonyIntensity', 'exhaustive'),
+                'rearrange': data.get('parsimonyRearrange', 'tbr'),
+                'n_reps': int(reps) if reps and str(reps).isdigit() else None,
+            }
+            gamma = str(data.get('gamma', '')).lower() in ('1', 'true', 'on', 'yes')
+            rooted = False
+            if method == 'ML':
+                # ML: busca NNI a partir de BIONJ; o "bootstrap" escolhido vira o
+                # nº de réplicas RELL do SH-aLRT (suporte rápido do IQ-TREE/PhyML).
+                tree = mytrees.maximum_likelihood_tree(seqs, model, gamma=gamma,
+                                                       sh_alrt_reps=bootstrap,
+                                                       outgroup=outgroup or None)
+                rooted = True
+            elif bootstrap > 0 and method in ('UPGMA', 'WPGMA', 'NJ', 'BIONJ', 'FM', 'ME', 'MP'):
+                # Cada réplica usa o mesmo método da árvore principal; o suporte é
+                # escrito depois do enraizamento pelo outgroup.
+                tree = mytrees.bootstrap_support(seqs, bootstrap, method, model,
+                                                 outgroup=outgroup or None,
+                                                 parsimony_options=parsimony_options)
+                rooted = True
             elif method == 'MP':
-                intensity = data.get('parsimonyIntensity', 'exhaustive')
-                rearrange = data.get('parsimonyRearrange', 'tbr')
-                reps = data.get('parsimonyReps')
-                n_reps = int(reps) if reps and str(reps).isdigit() else None
-                tree = mytrees.maximum_parsimony_tree(seqs, intensity=intensity, rearrange=rearrange, n_reps=n_reps)
-            elif method == 'ML':
-                tree = mytrees.maximum_likelihood_tree(seqs, model)
+                tree = mytrees.maximum_parsimony_tree(seqs, **parsimony_options)
             else:
                 tree = build_distance_tree(taxa, matrix)
 
-            outgroup = data.get('outgroup')
-            if outgroup:
+            mp_info = {k: tree.metadata.get(k) for k in ('mp_replicates', 'mp_best_hits', 'mp_n_trees', 'mp_length')
+                       if tree.metadata.get(k) is not None}
+            if outgroup and not rooted:
                 tree = mytrees.reroot(tree, outgroup)
+            tree.metadata.update(mp_info)
+            # mesma topologia → mesmo desenho em toda execução
+            mytrees.order_children(tree, list(seqs.keys()))
 
             newick = tree.to_newick()
             
-            # Unify stats: Always compute parsimony/CI/RI for alignments
-            if input_type == 'alignment' and seqs:
-                p_score = mytrees.fitch_parsimony_score(tree, seqs)
+            # Estatísticas da árvore final, para qualquer método (como o PAUP*
+            # faz com "describetrees"): comprimento de parcimônia, CI, RI, RC,
+            # HI e CI sem caracteres não informativos.
+            if seqs:
+                # MP: o comprimento é o das árvores mais parcimoniosas. O consenso
+                # estrito pode ter politomias "duras", cujo comprimento é maior.
+                p_score = float(tree.metadata['mp_length']) if method == 'MP' and tree.metadata.get('mp_length') is not None \
+                    else mytrees.fitch_parsimony_score(tree, seqs)
                 tree.metadata['parsimony_score'] = p_score
-                
-                max_seq_len = max(len(s) for s in seqs.values()) if seqs else 0
-                M = 0
-                G = 0
-                for i in range(max_seq_len):
-                    states = [s[i] for s in seqs.values() if i < len(s) and s[i] not in ('-', '?', 'N', 'n')]
-                    if not states: continue
-                    unique_states = set(states)
-                    M += (len(unique_states) - 1)
-                    freqs = {}
-                    for st in states: freqs[st] = freqs.get(st, 0) + 1
-                    if freqs:
-                        G += (len(states) - max(freqs.values()))
-                        
-                CI = M / p_score if p_score > 0 else 1.0
-                RI = (G - p_score) / (G - M) if G > M else 0.0
-                tree.metadata['consistency_index'] = round(CI, 4)
-                tree.metadata['retention_index'] = round(RI, 4)
-                
-                if 'log_likelihood' not in tree.metadata:
-                    try:
-                        engine = mytrees.MLEngine(seqs)
-                        tree.metadata['log_likelihood'] = engine.compute_likelihood(tree)
-                    except Exception:
-                        pass
+                tree.metadata.update(mytrees.parsimony_indices(seqs, tree, p_score))
+                # A lnL (com AIC/BIC) só é calculada no método ML, onde é o
+                # próprio critério. Otimizar a verossimilhança de toda árvore de
+                # NJ/UPGMA/MP deixava análises simples vários segundos mais lentas.
+                # (mytrees.tree_log_likelihood continua disponível se precisar.)
 
             stats = mytrees.tree_stats(tree)
-            # Add likelihood/parsimony metadata if exists
-            if 'log_likelihood' in tree.metadata:
-                stats['log_likelihood'] = tree.metadata['log_likelihood']
-            if 'parsimony_score' in tree.metadata:
-                stats['parsimony_score'] = tree.metadata['parsimony_score']
-            if 'consistency_index' in tree.metadata:
-                stats['consistency_index'] = tree.metadata['consistency_index']
-            if 'retention_index' in tree.metadata:
-                stats['retention_index'] = tree.metadata['retention_index']
+            for k in ('log_likelihood', 'aic', 'aicc', 'bic', 'ml_model', 'ml_params', 'ml_n_params',
+                      'ml_nni_rounds', 'ml_seconds', 'ml_note', 'support_type', 'sh_alrt_reps',
+                      'outgroup_warning', 'mp_replicates', 'mp_best_hits', 'mp_n_trees',
+                      'parsimony_score', 'consistency_index', 'retention_index',
+                      'rescaled_consistency_index', 'homoplasy_index', 'ci_excluding_uninformative',
+                      'min_steps', 'max_steps', 'informative_characters', 'n_characters',
+                      'fm_sum_of_squares', 'fm_apsd', 'fm_note', 'me_tree_length'):
+                if tree.metadata.get(k) is not None:
+                    stats[k] = tree.metadata[k]
             
             # Merge matrix stats
             stats.update(matrix_stats)
@@ -304,136 +316,262 @@ def build_tree():
             'model': model
         })
         
+    except (mytrees.MatrixParseError, mytrees.OutgroupError) as e:
+        # Erros de leitura da matriz e de outgroup não encontrado já vêm com
+        # mensagem pronta para o usuário.
+        return jsonify({'error': str(e)}), 400
     except Exception:
         # Log full details server-side; return a generic message to the client
         # so internal structure / stack traces are not leaked.
         traceback.print_exc()
         return jsonify({'error': 'Falha no cálculo filogenético. Verifique os dados de entrada.'}), 500
 
-@app.route('/api/search_pubmed', methods=['POST'])
+# ─── Literatura científica ────────────────────────────────────────────────────
+# Fonte principal: OpenAlex (https://openalex.org), índice aberto com mais de
+# 250 milhões de trabalhos de TODAS as áreas (não só saúde), gratuito e sem
+# chave de API. Se ele falhar ou não achar nada, usamos o Europe PMC como reserva.
+
+OPENALEX_URL = 'https://api.openalex.org/works'
+EUROPEPMC_URL = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
+_LIT_HEADERS = {'User-Agent': 'MyTrees/1.0 (phylogenetics workspace)'}
+
+
+def _http_json(url, timeout=10):
+    import json
+    import urllib.request
+    # Certificado HTTPS verificado (antes a verificação era desligada).
+    req = urllib.request.Request(url, headers=_LIT_HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read().decode('utf-8'))
+
+
+def _strip_tags(text):
+    return re.sub(r'<[^>]+>', '', text or '').strip()
+
+
+def _openalex_abstract(inverted_index):
+    """O OpenAlex guarda o resumo como índice invertido {palavra: [posições]}."""
+    if not inverted_index:
+        return ''
+    positions = []
+    for word, idxs in inverted_index.items():
+        for i in idxs:
+            positions.append((i, word))
+    positions.sort()
+    return ' '.join(w for _, w in positions)
+
+
+def _parse_year_range(data):
+    """Lê year_from / year_to do pedido. Devolve (ano_inicial, ano_final),
+    cada um podendo ser None (sem limite naquele lado). Ignora valores
+    inválidos e inverte o intervalo se vier ao contrário."""
+    import datetime
+    max_year = datetime.date.today().year + 1
+
+    def one(v):
+        try:
+            y = int(str(v).strip())
+        except (TypeError, ValueError):
+            return None
+        return y if 1500 <= y <= max_year else None
+
+    y_from, y_to = one(data.get('year_from')), one(data.get('year_to'))
+    if y_from and y_to and y_from > y_to:
+        y_from, y_to = y_to, y_from
+    return y_from, y_to
+
+
+def search_openalex(query, limit=10, year_from=None, year_to=None):
+    import urllib.parse
+    query_params = {
+        'search': query,
+        'per-page': max(1, min(int(limit), 50)),
+        'select': 'id,doi,display_name,publication_year,authorships,primary_location,'
+                  'abstract_inverted_index,cited_by_count,open_access',
+    }
+    # Filtro de ano do OpenAlex: publication_year:2010-2020, >2009 ou <2021
+    if year_from and year_to:
+        query_params['filter'] = f'publication_year:{year_from}-{year_to}'
+    elif year_from:
+        query_params['filter'] = f'publication_year:>{year_from - 1}'
+    elif year_to:
+        query_params['filter'] = f'publication_year:<{year_to + 1}'
+    params = urllib.parse.urlencode(query_params)
+    data = _http_json(f'{OPENALEX_URL}?{params}', timeout=12)
+    papers = []
+    for w in data.get('results', []):
+        authors = [((a.get('author') or {}).get('display_name') or '') for a in (w.get('authorships') or [])]
+        authors = [a for a in authors if a]
+        author_str = ', '.join(authors[:6]) + (' et al.' if len(authors) > 6 else '')
+        source = ((w.get('primary_location') or {}).get('source') or {}).get('display_name') or ''
+        doi = w.get('doi') or ''
+        oa = (w.get('open_access') or {}).get('oa_url') or ''
+        papers.append({
+            'title': _strip_tags(w.get('display_name')) or 'Sem título',
+            'authors': author_str or 'Autores não informados',
+            'year': w.get('publication_year') or '',
+            'journal': source,
+            'abstract': _openalex_abstract(w.get('abstract_inverted_index')) or 'Resumo não disponível.',
+            'link': doi or w.get('id') or '#',
+            'open_access_url': oa,
+            'citations': w.get('cited_by_count') or 0,
+            'source': 'OpenAlex',
+        })
+    return papers
+
+
+def search_europepmc(query, limit=10, year_from=None, year_to=None):
+    import urllib.parse
+    if year_from or year_to:
+        query = f'({query}) AND PUB_YEAR:[{year_from or 1500} TO {year_to or 3000}]'
+    params = urllib.parse.urlencode({
+        'query': query, 'format': 'json', 'resultType': 'core',
+        'pageSize': max(1, min(int(limit), 50)),
+    })
+    data = _http_json(f'{EUROPEPMC_URL}?{params}', timeout=20)
+    papers = []
+    for p in data.get('resultList', {}).get('result', [])[:limit]:
+        pmid, doi = p.get('pmid', ''), p.get('doi', '')
+        papers.append({
+            'title': _strip_tags(p.get('title')) or 'Sem título',
+            'authors': p.get('authorString', 'Autores não informados'),
+            'year': p.get('pubYear', ''),
+            'journal': p.get('journalTitle', ''),
+            'abstract': _strip_tags(p.get('abstractText')) or 'Resumo não disponível.',
+            'link': f'https://doi.org/{doi}' if doi else (f'https://europepmc.org/article/MED/{pmid}' if pmid else '#'),
+            'open_access_url': '',
+            'citations': p.get('citedByCount', 0),
+            'source': 'Europe PMC',
+        })
+    return papers
+
+
+def search_literature(query, limit=10, year_from=None, year_to=None):
+    """OpenAlex primeiro; Europe PMC se o OpenAlex falhar ou vier vazio."""
+    try:
+        papers = search_openalex(query, limit, year_from, year_to)
+        if papers:
+            return papers
+    except Exception as e:
+        print('OpenAlex indisponível, usando Europe PMC:', e)
+    try:
+        return search_europepmc(query, limit, year_from, year_to)
+    except Exception as e:
+        print('Europe PMC indisponível:', e)
+        raise
+
+
+@app.route('/api/inspect_matrix', methods=['POST'])
+@login_required
+def inspect_matrix():
+    """Lê a matriz com o MESMO leitor da análise e devolve os nomes dos
+    táxons (para a lista de sugestões do campo de outgroup) e a conferência
+    dos outgroups digitados. Não calcula árvore."""
+    data = request.json or {}
+    text = data.get('text', '') or ''
+    out = {'taxa': [], 'nchar': 0, 'outgroup': None}
+    if not text.strip() or text.strip().startswith('('):
+        return jsonify(out)
+    try:
+        seqs = mytrees.parse_alignment_auto(text)
+        if not seqs:
+            taxa, _m = mytrees.parse_phylip_matrix(text)
+        else:
+            taxa = list(seqs)
+        out['taxa'] = taxa
+        out['nchar'] = max((len(v) for v in seqs.values()), default=0) if seqs else 0
+    except mytrees.MatrixParseError as e:
+        out['error'] = str(e)
+        return jsonify(out)
+    except Exception:
+        traceback.print_exc()
+        out['error'] = 'Não foi possível ler os dados.'
+        return jsonify(out)
+
+    requested = mytrees.parse_outgroup_list(data.get('outgroup', '') or '')
+    if requested:
+        import difflib
+        norm = {}
+        for t in out['taxa']:
+            norm.setdefault(mytrees._normalize_taxon_name(t), []).append(t)
+        found, missing, ambiguous = [], [], []
+        for nm in requested:
+            k = mytrees._normalize_taxon_name(nm)
+            if k in norm and len(norm[k]) == 1:
+                found.append(norm[k][0])
+            elif k in norm:
+                ambiguous.append(nm)
+            else:
+                sug = difflib.get_close_matches(k, list(norm), n=1, cutoff=0.6)
+                missing.append({'name': nm, 'suggestion': norm[sug[0]][0] if sug else None})
+        out['outgroup'] = {'found': found, 'missing': missing, 'ambiguous': ambiguous}
+    return jsonify(out)
+
+
+@app.route('/api/search_literature', methods=['POST'])
+@app.route('/api/search_pubmed', methods=['POST'])   # nome antigo, mantido por compatibilidade
 @login_required
 def search_pubmed():
     data = request.json or {}
-    query_text = data.get('query', '').strip()
-    limit = min(int(data.get('limit', 5)), 50)
-    
+    query_text = (data.get('query') or '').strip()
+    try:
+        limit = max(1, min(int(data.get('limit', 10)), 50))
+    except (TypeError, ValueError):
+        limit = 10
     if not query_text:
         return jsonify({'error': 'Consulta vazia.'}), 400
-        
-    import urllib.request
-    import urllib.parse
-    import json
-    import ssl
-    
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    
-    query = urllib.parse.quote(query_text)
-    url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&resultType=core&pageSize={limit}"
+    year_from, year_to = _parse_year_range(data)
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 MyTrees/1.0'})
-        with urllib.request.urlopen(req, timeout=10, context=ctx) as response:
-            resp_data = json.loads(response.read().decode())
-            results = resp_data.get('resultList', {}).get('result', [])
-            
-            papers = []
-            for paper in results[:limit]:
-                title = paper.get('title', 'Sem título')
-                abstract = paper.get('abstractText', 'Resumo não disponível.')
-                author_string = paper.get('authorString', 'Autores desconhecidos')
-                pmid = paper.get('pmid', '')
-                doi = paper.get('doi', '')
-                
-                link = f"https://pubmed.ncbi.nlm.nih.gov/{pmid}" if pmid else (f"https://doi.org/{doi}" if doi else "#")
-                
-                papers.append({
-                    'title': title,
-                    'abstract': abstract,
-                    'authors': author_string,
-                    'link': link
-                })
-                
-            return jsonify({'papers': papers})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'papers': search_literature(query_text, limit, year_from, year_to)})
+    except Exception:
+        traceback.print_exc()
+        return jsonify({'error': 'Não foi possível consultar as bases de artigos agora. Tente de novo em instantes.'}), 502
 
 
-def fetch_papers_from_keywords(keywords_list, taxa_list):
-    import urllib.request
-    import urllib.parse
-    import json
-    import ssl
+def fetch_papers_from_keywords(keywords_list, taxa_list, year_from=None, year_to=None):
     import random
-    
+
     if not taxa_list and not keywords_list:
         return []
-        
-    papers = []
-    
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
 
     query_parts = []
     if keywords_list:
         clean_kw = [k.strip() for k in keywords_list if len(k.strip()) > 2]
         if clean_kw:
-            kw_str = " OR ".join([f'"{k}"' for k in clean_kw])
-            query_parts.append(f"({kw_str})")
-    
+            query_parts.append('(' + ' OR '.join(f'"{k}"' for k in clean_kw) + ')')
+
     if taxa_list:
-        import re
         sample_taxa = random.sample(taxa_list, min(3, len(taxa_list)))
         clean_tx = []
         for t in sample_taxa:
             if len(t) >= 4 and not t.lower().startswith('seq') and 'outgroup' not in t.lower():
-                # Isolar apenas as letras puras (remover underlines e blocos com numeros)
-                words = re.findall(r'[A-Za-z]+', t)
-                # Filtrar palavras maiores que 3 caracteres para ignorar siglas (ex: MN, MW, LC)
-                valid_words = [w for w in words if len(w) >= 4 and w.lower() != 'outgroup']
-                if valid_words:
-                    # Tenta construir o nome binomial (Genero + especie)
-                    clean_tx.append(" ".join(valid_words[:2]))
-                    
+                # Só as letras (sem underlines e blocos com números); palavras
+                # com 4+ letras para ignorar siglas (ex.: MN, MW, LC)
+                words = [w for w in re.findall(r'[A-Za-z]+', t) if len(w) >= 4 and w.lower() != 'outgroup']
+                if words:
+                    clean_tx.append(' '.join(words[:2]))   # gênero + espécie
         if clean_tx:
-            tx_str = " OR ".join([f'"{t}"' for t in clean_tx])
-            query_parts.append(f"({tx_str})")
+            query_parts.append('(' + ' OR '.join(f'"{t}"' for t in clean_tx) + ')')
 
     if not query_parts:
-        query_parts.append("phylogeny")
+        query_parts.append('phylogeny')
 
-    query_str = " AND ".join(query_parts)
-    query = urllib.parse.quote(query_str)
-    url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&resultType=core"
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=5, context=ctx) as response:
-            data = json.loads(response.read().decode())
-            results = data.get('resultList', {}).get('result', [])
-            if results:
-                for paper in results[:5]: # Get top 5 combined papers
-                    papers.append({
-                        'title': paper.get('title', 'Sem título'),
-                        'authors': paper.get('authorString', 'Autores indisponíveis'),
-                        'year': paper.get('pubYear', ''),
-                        'journal': paper.get('journalTitle', 'Journal'),
-                        'abstract': paper.get('abstractText', 'Resumo não disponível.')[:400] + '...',
-                        'link': f"https://europepmc.org/article/MED/{paper.get('pmid', '')}" if paper.get('pmid') else "#"
-                    })
-    except Exception as e:
-        print("EuropePMC fetch error:", e)
-        pass
-            
+        papers = search_literature(' AND '.join(query_parts), 5, year_from, year_to)
+    except Exception:
+        return []
+    for p in papers:
+        if len(p['abstract']) > 400:
+            p['abstract'] = p['abstract'][:400].rsplit(' ', 1)[0] + '…'
     return papers
 
 @app.route('/api/ai_interpret', methods=['POST'])
 @login_required
 def ai_interpret():
     api_key = os.environ.get('GROQ_API_KEY')
-    if not api_key or api_key == 'sua_chave_de_api_aqui':
+    if not api_key or api_key in ('sua_chave_de_api_aqui', 'your_groq_api_key_here'):
         return jsonify({'error': 'Chave da API do Groq não configurada. Crie uma conta 100% gratuita em console.groq.com e adicione GROQ_API_KEY no arquivo .env.'}), 400
-                    
+
     api_key = api_key.strip()
     data = request.json or {}
     stats = data.get('stats', {})
@@ -441,10 +579,12 @@ def ai_interpret():
     matrix = data.get('matrix', [])
     taxa = data.get('taxa', [])
     outgroup = data.get('outgroup')
-    
+    tree_taxa = data.get('treeTaxa') or taxa or None
+    method_used = data.get('method') or ''
+
     tree_facts_json = "{}"
     if newick:
-        tree_facts_json = mytrees.extract_tree_facts(newick, outgroup_name=outgroup)
+        tree_facts_json = mytrees.extract_tree_facts(newick, outgroup_name=outgroup, taxa=tree_taxa)
         
     system_prompt = f"""Você é um pesquisador sênior em Sistemática Filogenética e Evolução Molecular redigindo a seção "Discussão" de um artigo científico. 
 
@@ -453,18 +593,22 @@ Seu objetivo é descrever a topologia da árvore filogenética fornecida e formu
 DADOS DA TOPOLOGIA (JSON RÍGIDO):
 {tree_facts_json}
 
+Método de reconstrução: {method_used or 'não informado'}
+
 Estatísticas do Cálculo:
 {stats}
 
 REGRAS DE GERAÇÃO:
-1. FIDELIDADE TOPOLÓGICA: A estrutura do JSON é lei. Nunca invente ou altere as relações de clados e grupos-irmãos descritas nos dados.
+1. FIDELIDADE TOPOLÓGICA: A estrutura do JSON é lei. Nunca invente ou altere as relações de clados e grupos-irmãos descritas nos dados. Leia a hierarquia pela "estrutura_aninhada" e pelo campo "grupo_irmao" de cada clado; a ordem dos nomes dentro das listas é alfabética e NÃO representa ordem de ramificação.
 2. PÚBLICO ESPECIALIZADO: Escreva para outros cientistas. É ESTRITAMENTE PROIBIDO explicar conceitos básicos (nunca explique o que é um clado, um grupo-irmão, um ancestral comum ou uma árvore não-enraizada). Assuma que o leitor domina a cladística.
 3. JARGÃO ACADÊMICO: Utilize terminologia técnica adequada (ex: cladogênese, sinapomorfias putativas, pressão seletiva, linhagem divergente, radiação adaptativa, especiação simpátrica/alopátrica, homoplasia, host-switching).
-4. TEORIZAÇÃO EVOLUTIVA: Para cada clado ou grupo-irmão identificado no JSON, utilize seu conhecimento biológico sobre os táxons para propor hipóteses evolutivas. Discuta O PORQUÊ dessa proximidade. (Ex: semelhanças em sítios de ligação a receptores, gargalos populacionais, saltos zoonóticos, adaptação a nichos ecológicos ou coevolução parasita-hospedeiro).
+4. TEORIZAÇÃO EVOLUTIVA: Para os clados e grupos-irmãos do JSON, proponha hipóteses evolutivas e discuta O PORQUÊ da proximidade. Use apenas fatos biológicos amplamente estabelecidos sobre os táxons; NÃO cite mutações, resíduos, genes, datas ou valores específicos a menos que tenha alta certeza de que são corretos. Apresente explicações causais como hipóteses, não como fatos. NUNCA invente caracteres morfológicos, comportamentos, hábitats ou distribuições para um táxon: se não tiver conhecimento confiável sobre ele (por exemplo, espécies novas "sp. n." ou pouco estudadas), diga que a hipótese depende dos caracteres da matriz e não atribua traços específicos.
+4b. ENRAIZAMENTO E OUTGROUP: Siga o campo "enraizamento" do JSON. Se a árvore estiver enraizada pelo outgroup, NÃO a chame de não-enraizada; a raiz fica entre o outgroup e o restante. Táxons de outgroup servem para polarizar os caracteres: a posição relativa entre eles depende da amostragem e NÃO deve gerar propostas taxonômicas (nunca proponha elevar, rebaixar ou reclassificar gêneros ou famílias com base nessa árvore). Politomias listadas no JSON são relações não resolvidas pelos dados: não descreva ordem de divergência dentro delas.
 5. TOM E ESTRUTURA: Seja direto, objetivo e analítico. Evite frases repetitivas como "Esses dois formam um grupo irmão". Vá direto para as implicações filogenéticas.
 6. PROIBIÇÃO DE CITAÇÕES EXTERNAS: É estritamente proibido citar, referenciar ou inventar artigos científicos, estudos ou literatura externa. Limite sua discussão de forma absoluta às implicações biológicas da topologia fornecida no JSON.
 7. ESTÉTICA VISUAL (ESTILO GEMINI): A formatação da sua resposta deve ser linda, moderna e altamente engajadora! Utilize muitos EMOJIS biológicos ou científicos (ex: 🧬, 🌿, 🦠, 🦇, 📊, 🔍) ao lado dos subtítulos e tópicos. Quebre o texto longo com subtítulos em Markdown (## e ###). Use MUITO **negrito** nas palavras-chave, nomes de clados e táxons. Estruture a leitura usando listas (bullet points).
 8. EXPORTAÇÃO DE KEYWORDS: Ao final da sua resposta, adicione UMA ÚNICA LINHA no formato `KEYWORDS: termo1, termo2, termo3, termo4, termo5` contendo de 5 a 7 termos científicos/evolutivos fundamentais abordados na sua análise (obrigatório escrever os termos em INGLÊS, ex: Allopatric Speciation, Coevolution, Genetic Drift).
+9. PONTUAÇÃO: Nunca use travessão (— ou –). Use vírgula, dois-pontos, parênteses ou divida em duas frases.
 """
 
     messages_payload = [{"role": "system", "content": system_prompt}]
@@ -479,19 +623,27 @@ REGRAS DE GERAÇÃO:
 
     try:
         from groq import Groq
-        
+
         client = Groq(api_key=api_key)
-        
+
         chat_completion = client.chat.completions.create(
             messages=messages_payload,
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             temperature=0.4,
-            top_p=0.85
+            top_p=0.85,
+            reasoning_effort="medium",
+            # Folga para raciocínio + resposta longa; sem isso a resposta pode ser cortada no limite padrão (~3k)
+            max_completion_tokens=16000,
         )
-        
-        ai_text = chat_completion.choices[0].message.content
-        
-        # Extrair KEYWORDS: usando regex para a busca no EuropePMC
+
+        choice = chat_completion.choices[0]
+        ai_text = choice.message.content
+        if not ai_text:
+            return jsonify({'error': "O Groq retornou uma resposta vazia. Tente novamente."}), 502
+        if choice.finish_reason == 'length':
+            print("Aviso: resposta do Groq atingiu o limite de tokens e pode estar incompleta.")
+
+        # Extrair KEYWORDS: usadas na busca de artigos (OpenAlex)
         import re
         keywords_list = []
         match = re.search(r'KEYWORDS:?\*?\*?\s*\*?\*?\s*(.*)', ai_text, re.IGNORECASE)
@@ -502,7 +654,8 @@ REGRAS DE GERAÇÃO:
             # Remover a linha inteira contendo as KEYWORDS do texto original
             ai_text = re.sub(r'(?i)^.*KEYWORDS:?.*$', '', ai_text, flags=re.MULTILINE).strip()
             
-        suggested_papers = fetch_papers_from_keywords(keywords_list, taxa)
+        year_from, year_to = _parse_year_range(data)
+        suggested_papers = fetch_papers_from_keywords(keywords_list, taxa, year_from, year_to)
         
         return jsonify({
             'result': ai_text,
@@ -511,7 +664,10 @@ REGRAS DE GERAÇÃO:
         
     except Exception as e:
         traceback.print_exc()
-        return jsonify({'error': f"Erro na requisição ao Groq: {str(e)}"}), 500
+        msg = str(e)
+        if '429' in msg or 'rate_limit' in msg.lower():
+            return jsonify({'error': "Limite gratuito do Groq atingido. Aguarde alguns minutos e tente novamente."}), 429
+        return jsonify({'error': f"Erro na requisição ao Groq: {msg}"}), 500
 
 # ─── Static Files Router ─────────────────────────────────────────────────────
 

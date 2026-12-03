@@ -1,7 +1,8 @@
 /**
  * MyTrees JS - Client-Side Phylogenetic Analysis Engine
  * Implements: UPGMA, WPGMA, NJ, Fitch Parsimony, Maximum Likelihood (Felsenstein's Pruning)
- * Distance Models: p-distance, JC69, K2P, F84, LogDet
+ * Distance Models: p-distance, JC69, K2P, F84, TN93, LogDet
+ * (FM, ME, BIONJ e a ML completa com SH-aLRT ficam no servidor Python.)
  */
 
 (function(window) {
@@ -46,10 +47,14 @@
                 return namePart;
             } else {
                 const childrenStr = this.children.map(c => c.toNewick()).join(",");
+                // suporte (bootstrap / SH-aLRT) como rótulo do nó interno,
+                // formato lido por FigTree, iTOL, Dendroscope e ape
+                const sup = this.metadata ? this.metadata.support : undefined;
+                const label = (typeof sup === 'number' && isFinite(sup)) ? String(Math.round(sup)) : '';
                 if (this.branchLength !== null) {
-                    return `(${childrenStr}):${this.branchLength.toFixed(6)}`;
+                    return `(${childrenStr})${label}:${this.branchLength.toFixed(6)}`;
                 }
-                return `(${childrenStr})`;
+                return `(${childrenStr})${label}`;
             }
         }
 
@@ -110,225 +115,224 @@
         };
     }
 
-    function pDistance(seq1, seq2) {
-        let n = 0;
-        let diffs = 0;
+    // Sítios comparáveis. Modelos de nucleotídeos (JC69, K2P, F84, LogDet) só
+    // usam pares em que as DUAS bases são A, C, G ou T (U conta como T): gaps,
+    // dados ausentes e códigos ambíguos (N, R, Y...) ficam de fora (deleção par
+    // a par). Antes um "N" contra "A" contava como diferença, e no K2P/F84
+    // como transversão.
+    const NUC = { A: 0, C: 1, G: 2, T: 3, U: 3 };
+    const MISSING = new Set(['-', '?', '.', 'N', 'X']);
+    const IUPAC_AMBIG = new Set(['R', 'Y', 'K', 'M', 'S', 'W', 'B', 'D', 'H', 'V']);
+
+    function nucPairs(seq1, seq2) {
+        const out = [];
         const len = Math.min(seq1.length, seq2.length);
         for (let i = 0; i < len; i++) {
-            const a = seq1[i].toUpperCase();
-            const b = seq2[i].toUpperCase();
-            if (a !== '-' && a !== '?' && b !== '-' && b !== '?') {
-                n++;
-                if (a !== b) {
-                    diffs++;
-                }
-            }
+            const a = NUC[seq1[i].toUpperCase()], b = NUC[seq2[i].toUpperCase()];
+            if (a !== undefined && b !== undefined) out.push([a, b]);
+        }
+        return out;
+    }
+
+    // Transições (A<->G, C<->T) e transversões entre bases válidas
+    function countPQ(seq1, seq2) {
+        const pairs = nucPairs(seq1, seq2);
+        let ts = 0, tv = 0;
+        for (const [a, b] of pairs) {
+            if (a === b) continue;
+            const aPur = (a === 0 || a === 2), bPur = (b === 0 || b === 2);
+            if (aPur === bPur) ts++; else tv++;
+        }
+        const n = pairs.length;
+        return { n, P: n ? ts / n : 0, Q: n ? tv / n : 0 };
+    }
+
+    // p-distância: proporção de sítios diferentes. Em DNA ignora gaps, ausentes
+    // e ambíguos; em outros dados (morfológicos) ignora só gaps/ausentes.
+    function pDistance(seq1, seq2, nucleotide = true) {
+        let n = 0, diffs = 0;
+        const len = Math.min(seq1.length, seq2.length);
+        for (let i = 0; i < len; i++) {
+            let a = seq1[i].toUpperCase(), b = seq2[i].toUpperCase();
+            if (a === 'U') a = 'T';
+            if (b === 'U') b = 'T';
+            if (MISSING.has(a) || MISSING.has(b)) continue;
+            if (nucleotide && (IUPAC_AMBIG.has(a) || IUPAC_AMBIG.has(b))) continue;
+            n++;
+            if (a !== b) diffs++;
         }
         return n === 0 ? 0.0 : diffs / n;
     }
 
-    // Hamming distance: absolute count of differing character states, with NO
-    // evolutionary model applied. Correct metric for morphological / discrete
-    // ("Standard") data. Gaps and missing states ('-', '?') are ignored.
+    // Hamming: número absoluto de estados diferentes, SEM modelo evolutivo.
+    // Métrica correta para dados morfológicos/discretos. Ignora '-', '?' e '.'.
     function hammingDistance(seq1, seq2) {
         let diffs = 0;
         const len = Math.min(seq1.length, seq2.length);
         for (let i = 0; i < len; i++) {
-            const a = seq1[i].toUpperCase();
-            const b = seq2[i].toUpperCase();
-            if (a !== '-' && a !== '?' && b !== '-' && b !== '?' && a !== b) {
-                diffs++;
-            }
+            const a = seq1[i].toUpperCase(), b = seq2[i].toUpperCase();
+            if (a === '-' || a === '?' || a === '.' || b === '-' || b === '?' || b === '.') continue;
+            if (a !== b) diffs++;
         }
         return diffs;
     }
 
+    const SATURATED = 5.0;   // teto usado quando a correção não é definida (saturação)
+
+    // Jukes & Cantor (1969)
     function jc69(seq1, seq2) {
-        const p = pDistance(seq1, seq2);
-        if (p >= 0.75) return 5.0;
+        const { n, P, Q } = countPQ(seq1, seq2);
+        if (n === 0) return 0.0;
+        const p = P + Q;
         if (p === 0) return 0.0;
-        return -0.75 * Math.log(1.0 - (4.0 / 3.0) * p);
+        const arg = 1.0 - (4.0 / 3.0) * p;
+        return arg <= 0 ? SATURATED : -0.75 * Math.log(arg);
     }
 
+    // Kimura (1980) 2 parâmetros
     function k2p(seq1, seq2) {
-        let n = 0;
-        let transitions = 0;
-        let transversions = 0;
-        const purines = new Set(['A', 'G']);
-        const pyrimidines = new Set(['C', 'T']);
-        const len = Math.min(seq1.length, seq2.length);
-
-        for (let i = 0; i < len; i++) {
-            const a = seq1[i].toUpperCase();
-            const b = seq2[i].toUpperCase();
-            if (a !== '-' && a !== '?' && b !== '-' && b !== '?') {
-                n++;
-                if (a !== b) {
-                    const aIsPurine = purines.has(a);
-                    const bIsPurine = purines.has(b);
-                    const aIsPyrimidine = pyrimidines.has(a);
-                    const bIsPyrimidine = pyrimidines.has(b);
-                    
-                    if ((aIsPurine && bIsPurine) || (aIsPyrimidine && bIsPyrimidine)) {
-                        transitions++;
-                    } else {
-                        transversions++;
-                    }
-                }
-            }
-        }
-
+        const { n, P, Q } = countPQ(seq1, seq2);
         if (n === 0) return 0.0;
-        const P = transitions / n;
-        const Q = transversions / n;
-
-        const val1 = 1.0 - 2.0 * P - Q;
-        const val2 = 1.0 - 2.0 * Q;
-
-        if (val1 <= 0 || val2 <= 0) return 5.0;
-        return -0.5 * Math.log(val1) - 0.25 * Math.log(val2);
+        const v1 = 1.0 - 2.0 * P - Q, v2 = 1.0 - 2.0 * Q;
+        if (v1 <= 0 || v2 <= 0) return SATURATED;
+        return Math.max(0, -0.5 * Math.log(v1) - 0.25 * Math.log(v2));
     }
 
+    // Felsenstein (1984), como no dnadist do PHYLIP:
+    //   A = πCπT/πY + πAπG/πR,  B = πCπT + πAπG,  C = πRπY
+    //   d = -2A·ln(1 - P/(2A) - (A-B)·Q/(2AC)) + 2(A-B-C)·ln(1 - Q/(2C))
+    // Com frequências iguais (0,25) a fórmula coincide com a do K2P.
+    // A versão anterior usava -4A e 4(A-C), o que dava distâncias erradas.
     function f84(seq1, seq2, baseFreqs = null) {
-        if (!baseFreqs) {
-            baseFreqs = getBaseFrequencies([seq1, seq2]);
-        }
-        const fA = baseFreqs['A'] || 0.25;
-        const fC = baseFreqs['C'] || 0.25;
-        const fG = baseFreqs['G'] || 0.25;
-        const fT = baseFreqs['T'] || 0.25;
-
-        const fR = fA + fG; // Purines
-        const fY = fC + fT; // Pyrimidines
-
-        let n = 0;
-        let transitions = 0;
-        let transversions = 0;
-        const purines = new Set(['A', 'G']);
-        const pyrimidines = new Set(['C', 'T']);
-        const len = Math.min(seq1.length, seq2.length);
-
-        for (let i = 0; i < len; i++) {
-            const a = seq1[i].toUpperCase();
-            const b = seq2[i].toUpperCase();
-            if (a !== '-' && a !== '?' && b !== '-' && b !== '?') {
-                n++;
-                if (a !== b) {
-                    const aIsPurine = purines.has(a);
-                    const bIsPurine = purines.has(b);
-                    const aIsPyrimidine = pyrimidines.has(a);
-                    const bIsPyrimidine = pyrimidines.has(b);
-
-                    if ((aIsPurine && bIsPurine) || (aIsPyrimidine && bIsPyrimidine)) {
-                        transitions++;
-                    } else {
-                        transversions++;
-                    }
-                }
-            }
-        }
-
+        if (!baseFreqs) baseFreqs = getBaseFrequencies([seq1, seq2]);
+        const fA = baseFreqs.A, fC = baseFreqs.C, fG = baseFreqs.G, fT = baseFreqs.T;
+        const fR = fA + fG, fY = fC + fT;
+        if (!(fR > 0) || !(fY > 0)) return k2p(seq1, seq2);
+        const { n, P, Q } = countPQ(seq1, seq2);
         if (n === 0) return 0.0;
-        const P = transitions / n;
-        const Q = transversions / n;
-
-        const a_coeff = (fA * fG / fR) + (fC * fT / fY);
-        const b_coeff = fR * fY;
-
-        const val1 = 1.0 - Q / (2.0 * b_coeff);
-        if (val1 <= 0) return 5.0;
-
-        const val2 = 1.0 - P / (2.0 * a_coeff) - ((fA * fG * fY / fR) + (fC * fT * fR / fY)) * Q / (2.0 * a_coeff * b_coeff);
-        if (val2 <= 0) return 5.0;
-
-        return -4.0 * a_coeff * Math.log(val2) - 4.0 * (b_coeff - a_coeff) * Math.log(val1);
+        const A = fC * fT / fY + fA * fG / fR;
+        const B = fC * fT + fA * fG;
+        const C = fR * fY;
+        const v1 = 1.0 - P / (2.0 * A) - (A - B) * Q / (2.0 * A * C);
+        const v2 = 1.0 - Q / (2.0 * C);
+        if (v1 <= 0 || v2 <= 0) return SATURATED;
+        return Math.max(0, -2.0 * A * Math.log(v1) + 2.0 * (A - B - C) * Math.log(v2));
     }
 
+    // Tamura & Nei (1993), com frequências empíricas (como no MEGA); igual ao
+    // tn93() do servidor. Com frequências iguais e P1 = P2 coincide com o K2P.
+    function tn93(seq1, seq2, baseFreqs = null) {
+        if (!baseFreqs) baseFreqs = getBaseFrequencies([seq1, seq2]);
+        const fA = baseFreqs.A, fC = baseFreqs.C, fG = baseFreqs.G, fT = baseFreqs.T;
+        const fR = fA + fG, fY = fC + fT;
+        if (!(Math.min(fA, fC, fG, fT) > 0)) return k2p(seq1, seq2);
+        const pairs = nucPairs(seq1, seq2);
+        const n = pairs.length;
+        if (n === 0) return 0.0;
+        let ag = 0, ct = 0, tv = 0;
+        for (const [a, b] of pairs) {
+            if (a === b) continue;
+            if (a + b === 2 && a !== 1) ag++;          // A(0)↔G(2)
+            else if (a + b === 4 && a !== 2) ct++;     // C(1)↔T(3)
+            else tv++;
+        }
+        const P1 = ag / n, P2 = ct / n, Q = tv / n;
+        const w1 = 1 - fR * P1 / (2 * fA * fG) - Q / (2 * fR);
+        const w2 = 1 - fY * P2 / (2 * fC * fT) - Q / (2 * fY);
+        const w3 = 1 - Q / (2 * fR * fY);
+        if (w1 <= 0 || w2 <= 0 || w3 <= 0) return SATURATED;
+        const d = -(2 * fA * fG / fR) * Math.log(w1)
+                  - (2 * fC * fT / fY) * Math.log(w2)
+                  - 2 * (fR * fY - fA * fG * fY / fR - fC * fT * fR / fY) * Math.log(w3);
+        return Math.max(0, d);
+    }
+
+    function det4(F) {
+        // eliminação de Gauss com pivoteamento parcial
+        const M = F.map(r => r.slice());
+        let det = 1;
+        for (let c = 0; c < 4; c++) {
+            let piv = c;
+            for (let r = c + 1; r < 4; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+            if (Math.abs(M[piv][c]) < 1e-15) return 0;
+            if (piv !== c) { [M[piv], M[c]] = [M[c], M[piv]]; det = -det; }
+            det *= M[c][c];
+            for (let r = c + 1; r < 4; r++) {
+                const f = M[r][c] / M[c][c];
+                for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k];
+            }
+        }
+        return det;
+    }
+
+    // LogDet / paralinear (Lockhart et al. 1994):
+    //   d = -1/4 · [ ln det F - 1/2 · (ln Π fx + ln Π fy) ]
+    // F é a tabela 4x4 de pares de bases dividida pelo nº de pares VÁLIDOS.
     function logdet(seq1, seq2) {
-        let n = 0;
-        const bases = ['A', 'C', 'G', 'T'];
-        const baseIdx = { 'A': 0, 'C': 1, 'G': 2, 'T': 3 };
-        const F = Array(4).fill(0).map(() => Array(4).fill(0));
-        const len = Math.min(seq1.length, seq2.length);
-
-        for (let i = 0; i < len; i++) {
-            const a = seq1[i].toUpperCase();
-            const b = seq2[i].toUpperCase();
-            if (a in baseIdx && b in baseIdx) {
-                F[baseIdx[a]][baseIdx[b]]++;
-                n++;
-            }
-        }
-
+        const pairs = nucPairs(seq1, seq2);
+        const n = pairs.length;
         if (n === 0) return 0.0;
+        const F = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+        for (const [a, b] of pairs) F[a][b] += 1 / n;
+        const d = det4(F);
+        if (!(d > 0)) return SATURATED;
+        let lx = 0, ly = 0;
         for (let i = 0; i < 4; i++) {
-            for (let j = 0; j < 4; j++) {
-                F[i][j] /= n;
-            }
+            const fx = F[i].reduce((s, v) => s + v, 0);
+            const fy = F[0][i] + F[1][i] + F[2][i] + F[3][i];
+            if (fx <= 0 || fy <= 0) return SATURATED;   // base ausente: determinante indefinido
+            lx += Math.log(fx);
+            ly += Math.log(fy);
         }
-
-        // Calculate 4x4 determinant
-        const det_F = (
-            F[0][0]*(F[1][1]*(F[2][2]*F[3][3] - F[2][3]*F[3][2]) - F[1][2]*(F[2][1]*F[3][3] - F[2][3]*F[3][1]) + F[1][3]*(F[2][1]*F[3][2] - F[2][2]*F[3][1])) -
-            F[0][1]*(F[1][0]*(F[2][2]*F[3][3] - F[2][3]*F[3][2]) - F[1][2]*(F[2][0]*F[3][3] - F[2][3]*F[3][0]) + F[1][3]*(F[2][0]*F[3][2] - F[2][2]*F[3][0])) +
-            F[0][2]*(F[1][0]*(F[2][1]*F[3][3] - F[2][3]*F[3][1]) - F[1][1]*(F[2][0]*F[3][3] - F[2][3]*F[3][0]) + F[1][3]*(F[2][0]*F[3][1] - F[2][1]*F[3][0])) -
-            F[0][3]*(F[1][0]*(F[2][1]*F[3][2] - F[2][2]*F[3][1]) - F[1][1]*(F[2][0]*F[3][2] - F[2][2]*F[3][0]) + F[1][2]*(F[2][0]*F[3][1] - F[2][1]*F[3][0]))
-        );
-
-        if (det_F <= 0) return 5.0;
-
-        const f1 = Array(4).fill(0);
-        const f2 = Array(4).fill(0);
-        for (let i = 0; i < 4; i++) {
-            for (let j = 0; j < 4; j++) {
-                f1[i] += F[i][j];
-                f2[i] += F[j][i];
-            }
-        }
-
-        let prod_f1 = 1.0;
-        let prod_f2 = 1.0;
-        for (let i = 0; i < 4; i++) {
-            if (f1[i] > 0) prod_f1 *= f1[i];
-            if (f2[i] > 0) prod_f2 *= f2[i];
-        }
-
-        return -0.25 * (Math.log(det_F) - 0.5 * (Math.log(prod_f1) + Math.log(prod_f2)));
+        return Math.max(0, -0.25 * (Math.log(d) - 0.5 * (lx + ly)));
     }
+
+    // Detecta se o alinhamento é de nucleotídeos (≥ 90% A/C/G/T/U/N/gaps)
+    function looksNucleotide(seqs) {
+        let nuc = 0, total = 0;
+        for (const s of seqs) {
+            for (const ch of s.toUpperCase()) {
+                if (ch === '-' || ch === '?' || ch === '.') continue;
+                total++;
+                if ('ACGTUN'.includes(ch) || IUPAC_AMBIG.has(ch)) nuc++;
+            }
+        }
+        return total === 0 || nuc / total >= 0.9;
+    }
+
+    MyTreesEngine.looksNucleotide = looksNucleotide;
+    MyTreesEngine.SATURATED_DISTANCE = SATURATED;
 
     MyTreesEngine.computeDistanceMatrix = function(seqs, model = 'JC69') {
         const taxa = Object.keys(seqs);
         const n = taxa.length;
         const matrix = Array(n).fill(0).map(() => Array(n).fill(0.0));
-        const baseFreqs = getBaseFrequencies(Object.values(seqs));
+        const values = taxa.map(t => String(seqs[t] || ''));
+        const baseFreqs = getBaseFrequencies(values.map(s => s.toUpperCase().replace(/U/g, 'T')));
+        const nucleotide = looksNucleotide(values);
+        let saturated = 0;
 
         for (let i = 0; i < n; i++) {
             for (let j = i + 1; j < n; j++) {
-                const s1 = seqs[taxa[i]];
-                const s2 = seqs[taxa[j]];
-                let d = 0.0;
-                if (model === 'hamming' || model === 'none') {
-                    d = hammingDistance(s1, s2);
-                } else if (model === 'p-distance') {
-                    d = pDistance(s1, s2);
-                } else if (model === 'JC69') {
-                    d = jc69(s1, s2);
-                } else if (model === 'K2P') {
-                    d = k2p(s1, s2);
-                } else if (model === 'F84') {
-                    d = f84(s1, s2, baseFreqs);
-                } else if (model === 'LogDet') {
-                    d = logdet(s1, s2);
-                } else {
-                    d = jc69(s1, s2);
-                }
-                
-                matrix[i][j] = parseFloat(d.toFixed(6));
-                matrix[j][i] = parseFloat(d.toFixed(6));
+                const s1 = values[i], s2 = values[j];
+                let d;
+                if (model === 'hamming' || model === 'none') d = hammingDistance(s1, s2);
+                else if (model === 'p-distance') d = pDistance(s1, s2, nucleotide);
+                else if (model === 'K2P') d = k2p(s1, s2);
+                else if (model === 'F84') d = f84(s1, s2, baseFreqs);
+                else if (model === 'TN93') d = tn93(s1, s2, baseFreqs);
+                else if (model === 'LogDet') d = logdet(s1, s2);
+                else d = jc69(s1, s2);
+                if (d === SATURATED && model !== 'hamming' && model !== 'none') saturated++;
+                const v = parseFloat(d.toFixed(6));
+                matrix[i][j] = v;
+                matrix[j][i] = v;
             }
         }
 
         const stats = analyzeMatrixStats(taxa, matrix);
+        stats.saturated_pairs = saturated;
+        stats.nucleotide = nucleotide;
         return { taxa, matrix, stats };
     };
 
@@ -839,11 +843,15 @@
             const nodeV = nodes[v];
             const d_uv = matrix[u][v];
 
-            const blU = 0.5 * d_uv + (r[u] - r[v]) / (2.0 * (currN - 2));
-            const blV = d_uv - blU;
+            let blU = 0.5 * d_uv + (r[u] - r[v]) / (2.0 * (currN - 2));
+            let blV = d_uv - blU;
+            // ramo negativo vira zero e a diferença passa para o irmão, mantendo
+            // d(u,v) (Kuhner & Felsenstein 1994; como MEGA, PAUP* e o servidor)
+            if (blU < 0) { blU = 0; blV = Math.max(0, d_uv); }
+            else if (blV < 0) { blV = 0; blU = Math.max(0, d_uv); }
 
-            nodeU.branchLength = Math.max(0.000001, blU);
-            nodeV.branchLength = Math.max(0.000001, blV);
+            nodeU.branchLength = blU;
+            nodeV.branchLength = blV;
 
             const parent = new TreeNode();
             parent.addChild(nodeU);
@@ -886,8 +894,8 @@
             const dist = matrix[0][1];
 
             const root = new TreeNode();
-            nodeU.branchLength = Math.max(0.000001, dist / 2.0);
-            nodeV.branchLength = Math.max(0.000001, dist / 2.0);
+            nodeU.branchLength = Math.max(0, dist / 2.0);
+            nodeV.branchLength = Math.max(0, dist / 2.0);
             root.addChild(nodeU);
             root.addChild(nodeV);
             return root;

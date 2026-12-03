@@ -1,0 +1,378 @@
+RELATÓRIO TÉCNICO DO MYTREES
+O que a ferramenta usa, por que e como
+Atualizado em 03/12/2026
+=====================================================================
+
+
+1. VISÃO GERAL
+---------------------------------------------------------------------
+O MyTrees é uma ferramenta web para construir, visualizar e interpretar
+árvores filogenéticas a partir de sequências de DNA/RNA, matrizes de
+caracteres morfológicos ou matrizes de distância.
+
+Ela tem duas partes:
+
+  - Servidor (backend), em Python com o framework Flask. É onde todos os
+    cálculos filogenéticos são feitos.
+  - Interface (frontend), em HTML, CSS e JavaScript, aberta no navegador.
+    Mostra os dados, a árvore, as estatísticas e a análise da IA.
+
+Todos os cálculos foram escritos em Python puro, sem bibliotecas
+numéricas externas (como numpy). Motivo: o MyTrees também é distribuído
+como programa executável (.exe, gerado pelo PyInstaller), e assim ele
+roda em qualquer computador sem instalações extras.
+
+Os métodos foram implementados seguindo os programas de referência da
+área: TNT, PAUP*, WinClada e Mesquite (parcimônia), PHYLIP e FastME
+(distâncias), PhyML, IQ-TREE e RAxML (máxima verossimilhança), e
+FigTree e iTOL (leitura e desenho de árvores).
+
+
+2. ABAS DA FERRAMENTA (ordem de uso)
+---------------------------------------------------------------------
+  1. Dados: o usuário cola ou envia o arquivo.
+  2. Matriz: a matriz de distâncias par a par é calculada e mostrada
+     como mapa de calor.
+  3. Árvore: escolha do método, do modelo, do bootstrap e do outgroup;
+     a árvore é construída e desenhada.
+  4. Estatísticas: frequências de bases, medidas da topologia, índices
+     de parcimônia, verossimilhança e suporte dos ramos.
+  5. IA: interpretação evolutiva da árvore e sugestão de artigos.
+
+
+3. ENTRADA E LEITURA DOS DADOS
+---------------------------------------------------------------------
+Formatos aceitos: FASTA, PHYLIP, NEXUS, TNT, CSV/TSV (matriz de
+caracteres ou de distâncias) e Newick (árvore pronta).
+
+Regras de leitura, iguais para todos os formatos:
+  - "?" = dado ausente; "-" = gap ou caractere inaplicável.
+  - Polimorfismos e incertezas ([01], {01}, (01), 0/1, 0&1) viram UM
+    símbolo que guarda o conjunto de estados. Na parcimônia o terminal é
+    tratado como "pode ser 0 ou 1" (convenção do TNT/WinClada). Antes
+    viravam "?", e a informação se perdia.
+  - Códigos ambíguos de DNA (IUPAC: R = A/G, Y = C/T, etc.) são tratados
+    como conjuntos de bases na parcimônia e na verossimilhança.
+  - Linhas com número diferente de caracteres geram erro claro, em vez
+    de serem completadas em silêncio.
+  - Limite de 200 táxons, para manter o desempenho no navegador.
+
+O tipo de dado (DNA ou morfológico) é detectado automaticamente: se 90%
+ou mais dos caracteres forem nucleotídeos, o dado é tratado como DNA.
+
+
+4. MODELOS DE DISTÂNCIA (aba Matriz e métodos de distância)
+---------------------------------------------------------------------
+Uma distância mede quão diferentes são duas sequências. Os modelos
+"corrigem" a contagem bruta de diferenças para levar em conta mudanças
+múltiplas no mesmo sítio, que não são visíveis.
+
+  - Hamming (sem modelo): número absoluto de estados diferentes. É o
+    indicado para matrizes morfológicas.
+  - p-distância: proporção de sítios diferentes, sem correção.
+  - JC69 (Jukes e Cantor 1969): todas as trocas de base têm a mesma
+    taxa e as bases têm a mesma frequência.
+  - K2P (Kimura 1980): separa transições (A↔G, C↔T) de transversões,
+    que ocorrem em taxas diferentes na natureza.
+  - F84 (Felsenstein 1984, fórmula do PHYLIP): usa as frequências reais
+    das bases e uma razão transição/transversão.
+  - TN93 (Tamura e Nei 1993, novo): frequências reais e duas taxas de
+    transição diferentes (A↔G e C↔T). É o mais geral dos modelos
+    clássicos de distância; generaliza K2P, F84 e HKY.
+  - LogDet / paralinear (Lockhart et al. 1994): robusto quando a
+    composição de bases varia entre os táxons.
+
+Detalhes de implementação:
+  - Nos modelos de DNA, só entram na conta os sítios em que as duas
+    sequências têm A, C, G ou T ("deleção par a par"); gaps, N e
+    ambíguos ficam de fora.
+  - Quando a correção não é definida matematicamente (sequências
+    saturadas), a distância recebe um teto de 5,0 e a ferramenta conta
+    quantos pares saturaram.
+  - A aba Matriz também mostra mínimo, média e máximo das distâncias e
+    o número de violações da desigualdade triangular.
+
+
+5. MÉTODOS DE RECONSTRUÇÃO
+---------------------------------------------------------------------
+5.1 Métodos de distância (partem da matriz de distâncias)
+
+  - Neighbor Joining, NJ (Saitou e Nei 1987): rápido; é o padrão para
+    distâncias. Ramos negativos (artefato do método) viram zero, e a
+    diferença passa para o ramo irmão, preservando a distância entre os
+    dois (Kuhner e Felsenstein 1994; como MEGA e PAUP*).
+  - BIONJ (Gascuel 1997, novo): variante do NJ que pondera as distâncias
+    pela variância estimada. Costuma ser mais preciso com distâncias
+    grandes. É a árvore inicial padrão do PhyML, do IQ-TREE e do FastME.
+  - UPGMA e WPGMA: agrupamento por médias. Supõem relógio molecular
+    (taxa constante), por isso geram árvores ultramétricas. Úteis
+    sobretudo para comparação.
+  - Fitch-Margoliash, FM (1967): escolhe a árvore cujos comprimentos de
+    ramo melhor reproduzem as distâncias, por mínimos quadrados
+    ponderados (P = 2, como o programa fitch do PHYLIP). Os ramos são
+    restritos a valores não negativos. A topologia é melhorada por busca
+    NNI (troca entre vizinhos) a partir do BIONJ. Acima de 60 táxons só
+    os ramos são ajustados, sem busca, por causa do tempo.
+  - Evolução Mínima balanceada, ME (Desper e Gascuel 2002, como o
+    FastME): procura a árvore de menor comprimento total pelo critério
+    balanceado de Pauplin, com busca NNI a partir do BIONJ.
+
+  IMPORTANTE: antes da revisão, FM e ME devolviam a própria árvore do NJ.
+  Agora são implementações reais.
+
+5.2 Máxima Parcimônia, MP (método de caracteres)
+
+  Critério: a melhor árvore é a que exige o menor número de mudanças de
+  estado (passos). É o método do TNT, PAUP* e WinClada, e o usado no
+  artigo de Santos e Ribeiro (2018) sobre Aphrophila.
+
+  Como o MyTrees faz:
+  - Contagem de passos pelo algoritmo de Fitch (caracteres não
+    ordenados). Em nós com mais de dois filhos usa o algoritmo de
+    Hartigan, que é exato para politomias.
+  - Implementação "bit-paralela", como no TNT: todos os caracteres são
+    processados de uma vez com operações binárias, e os rearranjos são
+    avaliados sem reconstruir a árvore (cálculo indireto de Goloboff).
+  - Busca: árvores iniciais de Wagner (adição sequencial aleatória),
+    melhoradas por SPR ou TBR (corte e reconexão de subárvores), mais o
+    ratchet de Nixon (1999), que perturba os pesos dos caracteres para
+    escapar de ótimos locais.
+  - Intensidade da busca: Normal, Profunda, Força Bruta ou Ultra (número
+    de réplicas, de árvores de Wagner e de ciclos de ratchet). A busca só
+    é aceita quando o menor comprimento é alcançado em pelo menos duas
+    réplicas independentes.
+  - Ramos sem suporte (que podem ter comprimento zero) são colapsados em
+    politomias, pela regra de colapso padrão do TNT.
+  - Consenso estrito (novo): a busca guarda TODAS as árvores mais
+    parcimoniosas distintas que encontra e mostra o consenso estrito
+    delas. Só aparecem os clados presentes em todas, como o TNT e o
+    PAUP* recomendam. Antes era mostrada uma única árvore.
+  - Ordem de desenho fixa (novo): os ramos são ordenados pela ordem dos
+    táxons na matriz, então a mesma topologia sai sempre com o mesmo
+    desenho.
+
+  Validação feita:
+  - Matriz de Aphrophila (Santos e Ribeiro 2018), idêntica à do apêndice
+    do artigo: o MyTrees obtém 114 passos, CI = 0,614 e RI = 0,881,
+    exatamente os valores publicados (TNT).
+  - Essa matriz tem pelo menos 22 árvores binárias diferentes, todas com
+    114 passos. Elas diferem em três pontos que os dados não resolvem: as
+    três Gnophomyia (linhas idênticas na matriz), a posição de A. regia,
+    e a relação entre A. dupla e A. antennata. Por isso o MyTrees mostra
+    esses pontos como politomias. A Figura 47 do artigo mostra uma das
+    resoluções possíveis, que tem o mesmo comprimento.
+  - Em 13 matrizes pequenas, todas as árvores possíveis foram avaliadas
+    (busca exaustiva). A busca do MyTrees achou sempre o comprimento
+    mínimo exato e o mesmo consenso estrito.
+
+5.3 Máxima Verossimilhança, ML (método probabilístico)
+
+  Critério: a melhor árvore é a que torna os dados observados mais
+  prováveis sob um modelo de evolução. É o método do PhyML, IQ-TREE e
+  RAxML. O motor fica no arquivo backend/ml_engine.py (novo; antes a ML
+  era só JC69, sem busca de topologia).
+
+  Modelos disponíveis:
+  - DNA: JC69, K2P, F84, TN93 e GTR (o mais geral, com 6 taxas de
+    troca). Na ML, a opção "LogDet" do menu usa o GTR.
+  - Dados morfológicos: Mk (Lewis 2001). Quando a matriz não tem
+    caracteres constantes, como é comum em morfologia, usa Mkv, que
+    corrige o viés de só se coletarem caracteres variáveis.
+  - +G4 (opcional): variação de taxa entre sítios por gama discreta com
+    4 categorias (Yang 1994). O parâmetro α é estimado.
+
+  Como o MyTrees faz:
+  - Probabilidades de mudança calculadas por decomposição espectral da
+    matriz de taxas.
+  - Verossimilhança pelo algoritmo de poda de Felsenstein, com sítios
+    idênticos agrupados (padrões) e reescalonamento numérico para não
+    perder precisão em árvores grandes.
+  - Comprimentos de ramo otimizados por Newton-Raphson. Parâmetros do
+    modelo (κ, taxas do GTR, α) otimizados pelo método de Brent.
+  - Busca de topologia por NNI a partir do BIONJ (como o PhyML),
+    aplicando várias trocas compatíveis por rodada (como o IQ-TREE),
+    alternando com a reestimação do modelo até parar de melhorar. Há um
+    tempo limite de cerca de 150 s.
+  - Resultado: lnL (log-verossimilhança), AIC, AICc e BIC (para comparar
+    modelos; menor é melhor) e os parâmetros estimados.
+
+  Validação feita:
+  - A verossimilhança calculada bate com o cálculo por força bruta até
+    10⁻⁸ (inclusive com GTR+G4 e Mkv).
+  - As taxas da gama conferem com a tabela de Yang (1994).
+  - Em dados simulados, os parâmetros verdadeiros foram recuperados (por
+    exemplo κ = 4,25 para um valor real de 4; α = 0,55 para 0,6).
+
+
+6. SUPORTE DOS RAMOS
+---------------------------------------------------------------------
+  - Bootstrap (Felsenstein 1985), em todos os métodos exceto ML: as
+    colunas da matriz são sorteadas com reposição (100, 500 ou 1000
+    vezes) e cada réplica é analisada com o MESMO método da árvore. O
+    valor de cada clado é a porcentagem de réplicas em que ele aparece.
+    Na parcimônia, só contam clados sustentados na réplica, como no TNT.
+  - SH-aLRT (Guindon et al. 2010), na ML: teste rápido de razão de
+    verossimilhança para cada ramo, com réplicas RELL, no mesmo critério
+    do IQ-TREE. O número escolhido no menu de bootstrap vira o número de
+    réplicas. Valores de 80% ou mais indicam ramo confiável.
+  - Na exportação Newick, o suporte sai como rótulo dos nós internos,
+    formato lido por FigTree, iTOL, Dendroscope e o pacote ape do R.
+
+
+7. ESTATÍSTICAS (aba Estatísticas)
+---------------------------------------------------------------------
+Índices de parcimônia (calculados para a árvore de qualquer método,
+como o PAUP* faz):
+  - Comprimento da árvore (número de passos).
+  - CI, índice de consistência (Kluge e Farris 1969): mínimo de passos
+    possível dividido pelos passos na árvore. 1 = nenhuma homoplasia.
+  - RI, índice de retenção (Farris 1989): quanto das sinapomorfias
+    possíveis a árvore retém. Fica "indefinido" se nenhum caractere for
+    informativo.
+  - RC, índice de consistência reescalonado: CI × RI.
+  - HI, índice de homoplasia: 1 − CI.
+  - CI sem caracteres não informativos (como no PAUP*).
+  Os passos mínimo e máximo de cada caractere são calculados de forma
+  exata mesmo com terminais ambíguos ou polimórficos.
+
+Verossimilhança: só no método ML (lnL, AIC, AICc, BIC, modelo e
+parâmetros). Antes era calculada para todos os métodos, o que deixava
+análises simples vários segundos mais lentas.
+
+Ajuste às distâncias: soma de quadrados e desvio padrão médio (APSD) no
+FM; comprimento balanceado no ME.
+
+Também: número de táxons, comprimento total, profundidade da árvore,
+frequência de nucleotídeos e lista de clados com seu suporte.
+
+
+8. ENRAIZAMENTO (OUTGROUP)
+---------------------------------------------------------------------
+  - Um outgroup: a raiz fica no ramo desse táxon (como o comando
+    outgroup do TNT).
+  - Vários outgroups que formam um grupo: a raiz separa esse grupo do
+    resto (convenção do PAUP*).
+  - Vários outgroups que não formam um grupo: a raiz fica no primeiro da
+    lista, e a ferramenta mostra um aviso.
+  - Os nomes são conferidos enquanto o usuário digita, ignorando
+    maiúsculas, espaços, aspas e parênteses.
+  - Sem outgroup, a raiz é a do método (arbitrária para NJ, MP e ML).
+
+
+9. VISUALIZAÇÃO E EXPORTAÇÃO
+---------------------------------------------------------------------
+  - Desenhos: retangular (filograma ou cladograma), inclinado, circular
+    e radial.
+  - Edição: reenraizar, rotacionar, colapsar clados, enraizar no ponto
+    médio, desfazer, estilo "FigTree", estilos por ramo, rótulos, barra
+    de escala e cores.
+  - Politomias (nós com 3 ou mais ramos) são marcadas com um ponto, para
+    não parecer que um dos táxons é o "tronco" do qual os outros saem.
+  - Exportação: Newick (com suporte), SVG vetorial e PNG. A matriz
+    exporta em CSV, PHYLIP e NEXUS.
+
+
+10. INTELIGÊNCIA ARTIFICIAL (aba IA)
+---------------------------------------------------------------------
+Provedor: Groq (console.groq.com), via a biblioteca oficial "groq" para
+Python. A chave fica no arquivo .env (variável GROQ_API_KEY). O plano
+gratuito tem limite de uso; quando é atingido, a ferramenta avisa.
+
+Modelo: openai/gpt-oss-120b (modelo de pesos abertos da OpenAI, com
+120 bilhões de parâmetros, servido pelo Groq).
+
+Configuração usada:
+  - temperature = 0,4 (respostas mais estáveis e menos "criativas")
+  - top_p = 0,85
+  - reasoning_effort = "medium" (o modelo raciocina antes de responder)
+  - max_completion_tokens = 16.000 (espaço para raciocínio e uma
+    resposta longa sem ser cortada)
+  - Cada pergunta é enviada sem o histórico da conversa (só a última
+    mensagem), para manter o contexto limpo.
+
+Como a IA recebe a árvore:
+  O servidor não manda só o texto Newick. Ele extrai "fatos" da árvore
+  num JSON (estrutura aninhada, grupos-irmãos, clados com o respectivo
+  grupo-irmão, politomias, enraizamento e outgroup) e junta as
+  estatísticas e o método usado. Isso reduz a chance de a IA inventar
+  relações. Correções recentes:
+  - O outgroup passou a ser enviado. Antes a IA dizia "árvore não
+    enraizada" mesmo com outgroup definido.
+  - Os nomes originais dos táxons são restaurados (o Newick troca
+    parênteses por "_").
+  - O servidor confere se a raiz realmente separa o outgroup e informa
+    isso à IA.
+
+Regras dadas à IA (resumo):
+  - A topologia do JSON é obrigatória; ela não pode alterar relações.
+  - Texto em linguagem acadêmica, para especialistas.
+  - Hipóteses evolutivas só com fatos biológicos amplamente aceitos, e
+    sempre como hipóteses.
+  - Proibido inventar caracteres, hábitats ou comportamentos; para
+    espécies novas ou pouco estudadas, deve dizer que a hipótese depende
+    da matriz.
+  - Proibido citar ou inventar artigos.
+  - A posição entre outgroups não pode gerar propostas taxonômicas.
+  - Não descrever ordem de divergência dentro de politomias.
+  - Ao final, a IA gera de 5 a 7 palavras-chave em inglês.
+
+Limitação: é um modelo de linguagem; mesmo com essas regras, o texto
+deve ser tratado como rascunho e conferido com a árvore e a matriz.
+
+Busca de artigos: as palavras-chave da IA e até 3 nomes de táxons são
+usados para buscar 5 artigos no OpenAlex (índice aberto com mais de 250
+milhões de trabalhos científicos, gratuito e sem chave). Se ele falhar,
+a busca vai para o Europe PMC. É possível filtrar por intervalo de anos.
+
+
+11. OUTROS COMPONENTES
+---------------------------------------------------------------------
+  - Flask 3: servidor web e rotas da API (/api/build_tree,
+    /api/ai_interpret, /api/inspect_matrix, etc.).
+  - Flask-Login: login e sessão dos usuários; as rotas de cálculo exigem
+    login.
+  - Flask-SQLAlchemy com SQLite: banco de dados local (arquivo
+    mytrees.db) com as contas; as senhas são guardadas como hash
+    (werkzeug).
+  - python-dotenv: lê o arquivo .env (SECRET_KEY, GROQ_API_KEY).
+  - requests: chamadas ao OpenAlex e ao Europe PMC.
+  - PyInstaller (build_exe.py): gera o executável para Windows, já com
+    o motor de verossimilhança (ml_engine.py) incluído.
+
+Modo sem servidor: se o servidor não responder, só NJ, UPGMA e WPGMA
+rodam no navegador. Parcimônia, FM, ME e BIONJ pedem o servidor, porque
+o motor do navegador é simplificado e poderia mostrar árvores erradas.
+A página testa a conexão de novo antes de cada análise.
+
+
+12. LIMITAÇÕES CONHECIDAS
+---------------------------------------------------------------------
+  - Python puro é mais lento que programas compilados (TNT, IQ-TREE).
+    Matrizes grandes levam mais tempo, principalmente na ML e no
+    bootstrap de FM, ME e parcimônia.
+  - A ML tem tempo limite (cerca de 150 s); se for atingido, ela avisa
+    que a busca parou antes de convergir.
+  - O SH-aLRT otimiza só o ramo central de cada alternativa (o PhyML
+    também ajusta os ramos vizinhos).
+  - Polimorfismos são tratados como incerteza (convenção do TNT). A
+    opção do PAUP* que cobra passos dentro do terminal não existe.
+  - Pesagem implícita (implied weighting) do TNT ainda não está
+    disponível; a parcimônia usa pesos iguais.
+
+
+13. ONDE ESTÁ CADA COISA
+---------------------------------------------------------------------
+  backend/app.py ........ servidor, rotas da API, IA e busca de artigos
+  backend/mytrees.py .... leitura de dados, distâncias, NJ, BIONJ, UPGMA,
+                          WPGMA, FM, ME, parcimônia, índices, bootstrap,
+                          enraizamento e fatos da árvore para a IA
+  backend/ml_engine.py .. máxima verossimilhança e SH-aLRT
+  backend/auth.py,
+  backend/models.py ..... login e banco de usuários
+  frontend/app.html ..... interface da ferramenta
+  frontend/mytrees.js ... motor simplificado do navegador (modo offline)
+  frontend/visualization.js ... desenho da árvore
+  frontend/index.html ... página inicial
+  build_exe.py .......... geração do executável
+  _reserva/calculos-antes-da-revisao/ ... cópia dos arquivos de cálculo
+                          de antes da revisão

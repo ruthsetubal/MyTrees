@@ -11,8 +11,8 @@ O cálculo central é executado em um backend Python (Flask), complementado por 
 - Reconstrução filogenética rápida: UPGMA, WPGMA, Neighbor-Joining, Fitch-Margoliash, Evolução Mínima, Máxima Parcimônia e Máxima Verossimilhança.
 - Visualização e renderização vetorial (SVG) customizável: filograma, cladograma, layouts retangulares ou radiais, enraizamento (outgroup), rotação e colapso de clados.
 - Extração de métricas de otimização (Parsimônia, Log-Verossimilhança) e renderização de matrizes (Heatmaps).
-- Interpretação Topológica por Inteligência Artificial (Integração Groq/Llama-3).
-- Sistema RAG (Retrieval-Augmented Generation) Automatizado: varredura no banco de dados EuropePMC para recuperação de literatura científica sugerida, baseada nos táxons da árvore gerada.
+- Interpretação Topológica por Inteligência Artificial (Assistente MyTrees, via Groq com o modelo openai/gpt-oss-120b).
+- Sistema RAG (Retrieval-Augmented Generation) Automatizado: busca no OpenAlex (índice aberto com artigos de todas as áreas da ciência, com o Europe PMC como reserva) para recuperar literatura científica sugerida, baseada nos táxons da árvore gerada.
 
 ## Estrutura da Interface
 

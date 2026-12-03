@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyTrees | Análise Filogenética</title>
+    <meta name="description" content="MyTrees: construa árvores filogenéticas a partir de sequências ou matrizes de distância, com 7 métodos de reconstrução, 5 modelos evolutivos, bootstrap e visualização interativa.">
+    <link rel="icon" type="image/png" href="assets/logo.png">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Variáveis de Cores */
+        :root {
+            --bg-color: #f4f4f4;
+            --primary-dark: #0f4c64;
+            --accent-teal: #2b9e9e;
+            --btn-orange: #f06c53;
+            --text-dark: #000000;
+            --text-gray: #666666;
+            --placeholder-blue: #819fa9;
+            --white: #ffffff;
+        }
+
+        /* Reset Básico */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+        }
+
+        h1, h2 {
+            font-family: 'IBM Plex Serif', Georgia, serif;
+            letter-spacing: -0.01em;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            overflow-x: hidden;
+        }
+
+        /* Container Principal */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 0;
+            margin-bottom: 32px;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            line-height: 0;
+        }
+
+        .logo img {
+            height: 104px;
+            width: auto;
+            display: block;
+            object-fit: contain;
+        }
+
+        nav {
+            display: flex;
+            gap: 30px;
+        }
+
+        nav a {
+            text-decoration: none;
+            color: var(--accent-teal);
+            font-weight: 500;
+            font-size: 16px;
+            transition: color 0.3s;
+        }
+
+        nav a:hover {
+            color: var(--primary-dark);
+        }
+
+        .btn {
+            display: inline-block;
+            background-color: var(--btn-orange);
+            color: var(--white);
+            border: none;
+            padding: 10px 25px;
+            border-radius: 5px;
+            font-weight: 500;
+            font-size: 15px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.3s;
+        }
+
+        .btn:hover {
+            background-color: #d95b43;
+        }
+
+        /* Hero Section */
+        .hero {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 50px;
+            margin-bottom: 80px;
+        }
+
+        .hero-content {
+            flex: 1;
+        }
+
+        .subtitle {
+            color: var(--accent-teal);
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 10px;
+        }
+
+        .hero h1 {
+            font-size: 42px;
+            font-weight: 400;
+            line-height: 1.2;
+            margin-bottom: 20px;
+            color: var(--primary-dark);
+        }
+
+        .hero p {
+            color: var(--text-gray);
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            max-width: 90%;
+        }
+
+        .hero-image,
+        .details-image {
+            flex: 1;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 12px 28px rgba(15, 76, 100, 0.12);
+        }
+        .hero-image img,
+        .details-image img {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        /* Placeholder de imagem (para você inserir uma imagem depois) */
+        .img-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--white);
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            border: 2px dashed rgba(255, 255, 255, 0.55);
+        }
+        .img-placeholder span { opacity: 0.9; padding: 12px; }
+
+        /* Features Section (Com o corte diagonal) */
+        .features-wrapper {
+            background-color: var(--primary-dark);
+            /* Cria o corte inclinado no topo */
+            clip-path: polygon(0 8vw, 100% 0, 100% 100%, 0 100%);
+            padding: 120px 0 80px 0;
+            margin-top: -40px; /* Puxa para cima para cobrir o espaço */
+        }
+
+        .features-header {
+            text-align: center;
+            color: var(--white);
+            margin-bottom: 50px;
+        }
+
+        .features-header h2 {
+            font-size: 32px;
+            font-weight: 400;
+            margin-bottom: 15px;
+        }
+
+        .features-header p {
+            font-size: 14px;
+            color: #d1e2e8;
+        }
+
+        .cards {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+        }
+
+        /* Cards interativos: só o título aparece; o conteúdo abre no hover/foco */
+        .card {
+            background-color: var(--white);
+            padding: 30px 26px;
+            border-radius: 8px;
+            text-align: center;
+            flex: 1;
+            max-width: 320px;
+            height: 320px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            cursor: default;
+            outline: none;
+            transition: transform 0.35s ease, box-shadow 0.35s ease;
+        }
+
+        .card h3 {
+            font-size: 17px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--primary-dark);
+            transition: color 0.35s ease;
+        }
+
+        /* Linha de destaque sob o título, que cresce no hover */
+        .card h3::after {
+            content: "";
+            display: block;
+            width: 28px;
+            height: 2px;
+            margin: 12px auto 0;
+            background: var(--btn-orange);
+            transition: width 0.4s ease;
+        }
+
+        /* Altura animada com grid-template-rows (0fr -> 1fr) */
+        .card-body {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            transition: grid-template-rows 0.45s ease, opacity 0.3s ease;
+        }
+        .card-body-inner {
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .card-img {
+            width: 92px;
+            height: 92px;
+            margin: 0 auto 18px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: width 0.45s ease, height 0.45s ease, margin 0.45s ease;
+        }
+        .card-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        .card p {
+            font-size: 13px;
+            line-height: 1.6;
+            color: var(--text-gray);
+            transform: translateY(10px);
+            transition: transform 0.45s ease;
+        }
+
+        /* Estado aberto */
+        .card:hover,
+        .card:focus-within {
+            transform: translateY(-6px);
+            box-shadow: 0 18px 32px rgba(0,0,0,0.18);
+        }
+        .card:hover h3,
+        .card:focus-within h3 {
+            color: var(--accent-teal);
+        }
+        .card:hover h3::after,
+        .card:focus-within h3::after {
+            width: 56px;
+            margin-bottom: 16px;
+        }
+        .card:hover .card-body,
+        .card:focus-within .card-body {
+            grid-template-rows: 1fr;
+            opacity: 1;
+            transition: grid-template-rows 0.45s ease, opacity 0.35s ease 0.1s;
+        }
+        .card:hover .card-img,
+        .card:focus-within .card-img {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 12px;
+        }
+        .card:hover p,
+        .card:focus-within p {
+            transform: none;
+        }
+
+        /* Telas de toque (sem hover): mostra tudo direto */
+        @media (hover: none) {
+            .card { height: auto; }
+            .card-body { grid-template-rows: 1fr; opacity: 1; }
+            .card p { transform: none; }
+            .card-img { width: 72px; height: 72px; margin-bottom: 14px; }
+            .card h3::after { margin-bottom: 16px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .card, .card *, .card h3::after { transition: none !important; }
+        }
+
+        /* Details Section */
+        .details-section {
+            padding: 80px 0;
+        }
+
+        .details-header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+
+        .details-header h2 {
+            font-size: 32px;
+            font-weight: 400;
+            color: var(--primary-dark);
+        }
+
+        .details-content {
+            display: flex;
+            gap: 50px;
+            align-items: center;
+        }
+
+        .details-list {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .details-item h4 {
+            color: var(--accent-teal);
+            font-size: 20px;
+            font-weight: 500;
+            margin-bottom: 10px;
+        }
+
+        .details-item p {
+            color: var(--text-dark);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+
+        /* Carrossel do hero: as imagens passam sozinhas */
+        .carousel {
+            position: relative;
+            container-type: inline-size;
+            background: var(--white);
+            min-width: 0;
+        }
+        .carousel-viewport {
+            overflow: hidden;
+        }
+        .carousel-track {
+            display: flex;
+            transition: transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+            will-change: transform;
+        }
+        .slide {
+            flex: 0 0 100%;
+            margin: 0;
+        }
+        .slide-img {
+            aspect-ratio: 16 / 10;
+            background: #eef5f7;
+        }
+        .carousel .slide-img img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .slide figcaption {
+            padding: 14px 20px 44px;
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--text-gray);
+        }
+        .slide figcaption strong {
+            display: block;
+            margin-bottom: 2px;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--primary-dark);
+        }
+        /* Setas de navegação manual (sobre a área da imagem) */
+        .carousel-arrow {
+            position: absolute;
+            top: 31.25cqw;                  /* centro da imagem 16:10 (metade de 62,5% da largura) */
+            transform: translateY(-50%);
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.92);
+            box-shadow: 0 4px 12px rgba(15, 76, 100, 0.18);
+            color: var(--primary-dark);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.25s ease, background 0.2s ease, color 0.2s ease;
+            z-index: 2;
+        }
+        .carousel-arrow.prev { left: 12px; }
+        .carousel-arrow.next { right: 12px; }
+        .carousel-arrow svg {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2.4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .carousel:hover .carousel-arrow,
+        .carousel:focus-within .carousel-arrow {
+            opacity: 1;
+        }
+        .carousel-arrow:hover {
+            background: var(--btn-orange);
+            color: var(--white);
+        }
+        .carousel-arrow:focus-visible,
+        .carousel-dots button:focus-visible {
+            outline: 2px solid var(--accent-teal);
+            outline-offset: 2px;
+        }
+        @media (hover: none) {
+            .carousel-arrow { opacity: 1; width: 36px; height: 36px; }
+        }
+
+        .carousel-dots {
+            position: absolute;
+            left: 20px;
+            bottom: 16px;
+            display: flex;
+            gap: 8px;
+        }
+        .carousel-dots button {
+            width: 8px;
+            height: 8px;
+            padding: 0;
+            border: none;
+            border-radius: 4px;
+            background: rgba(15, 76, 100, 0.22);
+            cursor: pointer;
+            overflow: hidden;
+            position: relative;
+            transition: width 0.4s ease, background 0.3s ease;
+        }
+        .carousel-dots button[aria-current="true"] {
+            width: 32px;
+        }
+        /* barra de progresso dentro do ponto ativo */
+        .carousel-dots button[aria-current="true"]::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: var(--btn-orange);
+            transform-origin: left;
+            animation: carousel-progress var(--carousel-delay, 5s) linear forwards;
+        }
+        .carousel.paused .carousel-dots button[aria-current="true"]::after {
+            animation-play-state: paused;
+        }
+        @keyframes carousel-progress {
+            from { transform: scaleX(0); }
+            to   { transform: scaleX(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .carousel-track { transition: none; }
+            .carousel-dots button[aria-current="true"]::after { animation: none; transform: none; }
+        }
+
+        /* CTA dentro do footer-dark */
+        .footer-cta {
+            text-align: center;
+            color: var(--white);
+            padding: 60px 20px;
+        }
+        .footer-cta h2 { font-size: 28px; font-weight: 400; margin-bottom: 14px; }
+        .footer-cta p { color: #d1e2e8; font-size: 14px; margin-bottom: 24px; }
+
+        /* Footer */
+        footer {
+            background-color: var(--primary-dark);
+        }
+        .footer-bar {
+            text-align: center;
+            color: #9fc0cc;
+            font-size: 13px;
+            padding: 22px 20px;
+            border-top: 1px solid rgba(255,255,255,0.08);
+        }
+
+        /* Responsividade Básica */
+        @media (max-width: 900px) {
+            .hero, .details-content {
+                flex-direction: column;
+            }
+            .cards {
+                flex-direction: column;
+                align-items: center;
+            }
+            nav {
+                display: none; /* Em um projeto real, adicionar menu hamburger */
+            }
+            .logo img { height: 76px; }
+            .hero-image, .details-image {
+                width: 100%;
+            }
+            .hero p { max-width: 100%; }
+            .features-wrapper {
+                clip-path: polygon(0 4vw, 100% 0, 100% 100%, 0 100%);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="topo">
+        <header>
+            <a class="logo" href="/" aria-label="MyTrees">
+                <img src="assets/logo-header.png" alt="MyTrees" width="93" height="122">
+            </a>
+            <nav>
+                <a href="#topo">Início</a>
+                <a href="#recursos">Recursos</a>
+                <a href="#detalhes">Detalhes</a>
+            </nav>
+            <a class="btn" href="/app">LOGIN</a>
+        </header>
+
+        <section class="hero">
+            <div class="hero-content">
+                <div class="subtitle">Sistemática molecular &amp; filogenia</div>
+                <h1>Reconstrua a árvore evolutiva das suas sequências</h1>
+                <p>O MyTrees transforma alinhamentos de sequências ou matrizes de distância em
+                   árvores filogenéticas interativas. São sete métodos de reconstrução, cinco
+                   modelos evolutivos, suporte por bootstrap e visualização editável, tudo no
+                   navegador, com motor em Python no servidor e em JavaScript localmente.</p>
+                <a class="btn" href="/app">COMEÇAR ANÁLISE</a>
+            </div>
+            <div class="hero-image carousel" id="hero-carousel" role="region"
+                 aria-roledescription="carrossel" aria-label="Exemplos de resultados do MyTrees">
+                <div class="carousel-viewport">
+                    <div class="carousel-track">
+                        <figure class="slide">
+                            <div class="slide-img"><img src="assets/hero-tree.svg" alt="Árvore filogenética de primatas com valores de bootstrap e alinhamento de DNA"></div>
+                            <figcaption>
+                                <strong>Filograma com bootstrap</strong>
+                                Árvore retangular com suporte dos ramos, escala e o alinhamento ao lado.
+                            </figcaption>
+                        </figure>
+                        <figure class="slide">
+                            <div class="slide-img"><img src="assets/matriz-distancias.svg" alt="Matriz de distâncias em forma de mapa de calor"></div>
+                            <figcaption>
+                                <strong>Matriz de distâncias</strong>
+                                Mapa de calor com as distâncias par a par, exportável em CSV, PHYLIP e NEXUS.
+                            </figcaption>
+                        </figure>
+                        <figure class="slide">
+                            <div class="slide-img"><img src="assets/matriz-caracteres.svg" alt="Matriz de caracteres morfológicos"></div>
+                            <figcaption>
+                                <strong>Matriz de caracteres</strong>
+                                Estados por táxon, com dados ausentes e inaplicáveis, para análise por parcimônia.
+                            </figcaption>
+                        </figure>
+                        <figure class="slide">
+                            <div class="slide-img"><img src="assets/cladograma-inclinado.svg" alt="Cladograma inclinado de vertebrados"></div>
+                            <figcaption>
+                                <strong>Cladograma inclinado</strong>
+                                Além dos layouts retangular e circular, a topologia em ramos diagonais.
+                            </figcaption>
+                        </figure>
+                    </div>
+                </div>
+                <button type="button" class="carousel-arrow prev" aria-label="Imagem anterior">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                </button>
+                <button type="button" class="carousel-arrow next" aria-label="Próxima imagem">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+                </button>
+                <div class="carousel-dots" role="group" aria-label="Escolher imagem"></div>
+            </div>
+        </section>
+    </div>
+
+    <section class="features-wrapper" id="recursos">
+        <div class="container">
+            <div class="features-header">
+                <h2>Da sequência à árvore publicável</h2>
+                <p>Um fluxo completo de sistemática molecular, sem instalar nada.</p>
+            </div>
+
+            <div class="cards">
+                <div class="card" tabindex="0">
+                    <div class="card-img"><img src="assets/img2.png" alt="DNA"></div>
+                    <h3>Dados moleculares</h3>
+                    <div class="card-body"><div class="card-body-inner">
+                        <p>Entrada FASTA, PHYLIP e Newick. Distâncias sob os modelos JC69, K2P, F84, LogDet e p-distância.</p>
+                    </div></div>
+                </div>
+                <div class="card" tabindex="0">
+                    <div class="card-img"><img src="assets/icon-arvore.svg" alt="Árvore filogenética"></div>
+                    <h3>Visualização interativa</h3>
+                    <div class="card-body"><div class="card-body-inner">
+                        <p>Topologias retangular e circular, estilo por ramo, bootstrap e exportação em Newick e SVG.</p>
+                    </div></div>
+                </div>
+                <div class="card" tabindex="0">
+                    <div class="card-img"><img src="assets/img3.png" alt="Inteligência artificial"></div>
+                    <h3>Análise com IA</h3>
+                    <div class="card-body"><div class="card-body-inner">
+                        <p>A IA lê a topologia da sua árvore e escreve uma discussão evolutiva sobre os clados. Depois, é só fazer perguntas sobre os resultados.</p>
+                    </div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="details-section" id="detalhes">
+        <div class="container">
+            <div class="details-header">
+                <!-- subtitle removed -->
+                <h2>Métodos, modelos e estatística</h2>
+            </div>
+
+            <div class="details-content">
+                <div class="details-list">
+                    <div class="details-item">
+                        <h4>Sete métodos de reconstrução</h4>
+                        <p>Métodos de distância (Neighbor Joining, UPGMA, WPGMA, Fitch-Margoliash, Evolução Mínima),
+                           de caractere (Máxima Parcimônia, pelo algoritmo de Fitch) e probabilístico
+                           (Máxima Verossimilhança, com o pruning de Felsenstein).</p>
+                    </div>
+                    <div class="details-item">
+                        <h4>Cinco modelos evolutivos e bootstrap</h4>
+                        <p>Corrija a saturação com p-distância, JC69, K2P, F84 ou LogDet, com frequências de bases
+                           calculadas empiricamente. Avalie o suporte dos ramos com 100, 500 ou 1000 réplicas de bootstrap.</p>
+                    </div>
+                    <div class="details-item">
+                        <h4>Visualização, estatística e exportação</h4>
+                        <p>Reenraíze, rotacione e colapse clados; ajuste rótulos e estilo dos ramos; consulte o mapa de
+                           distâncias e as frequências de bases; e exporte em Newick ou SVG vetorial.</p>
+                    </div>
+                </div>
+                <div class="details-image">
+                    <img src="assets/circular-tree.svg" alt="Árvore filogenética circular com quatro clados destacados">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="footer-cta">
+            <h2>Pronto para construir sua filogenia?</h2>
+            <p>Crie uma conta gratuita e comece a analisar suas sequências agora mesmo.</p>
+            <a class="btn" href="/app">ENTRAR NO MYTREES</a>
+        </div>
+        <div class="footer-bar">
+            MyTrees · Análise &amp; edição filogenética · Python · Flask · JavaScript
+        </div>
+    </footer>
+
+    <script>
+    // Carrossel do hero: avança sozinho, pausa com o mouse em cima,
+    // pontos clicáveis e arraste no celular. Loop contínuo com um clone do 1º slide.
+    (function () {
+        const root = document.getElementById('hero-carousel');
+        if (!root) return;
+        const DELAY = 5000;
+        const track = root.querySelector('.carousel-track');
+        const dotsBox = root.querySelector('.carousel-dots');
+        const slides = Array.from(track.children);
+        const total = slides.length;
+        root.style.setProperty('--carousel-delay', DELAY + 'ms');
+
+        const clone = slides[0].cloneNode(true);
+        clone.setAttribute('aria-hidden', 'true');
+        track.appendChild(clone);
+
+        const dots = slides.map((s, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.setAttribute('aria-label', 'Imagem ' + (i + 1) + ' de ' + total + ': ' + s.querySelector('strong').textContent);
+            b.addEventListener('click', () => { go(i); restart(); });
+            dotsBox.appendChild(b);
+            return b;
+        });
+
+        let index = 0, timer = null, paused = false;
+
+        function setDots(i) {
+            dots.forEach((d, k) => {
+                d.removeAttribute('aria-current');
+                if (k === i) {
+                    void d.offsetWidth;            // reinicia a animação da barra
+                    d.setAttribute('aria-current', 'true');
+                }
+            });
+            slides.forEach((s, k) => s.setAttribute('aria-hidden', k === i ? 'false' : 'true'));
+        }
+
+        function go(i, animate = true) {
+            track.style.transition = animate ? '' : 'none';
+            index = i;
+            track.style.transform = 'translateX(' + (-100 * i) + '%)';
+            setDots(i % total);
+        }
+
+        // ao chegar no clone, volta ao 1º sem animação
+        track.addEventListener('transitionend', () => {
+            if (index === total) {
+                track.style.transition = 'none';
+                index = 0;
+                track.style.transform = 'translateX(0%)';
+                void track.offsetWidth;
+                track.style.transition = '';
+            }
+        });
+
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function snapToStart() {               // clone -> 1º slide, sem animação
+            track.style.transition = 'none';
+            index = 0;
+            track.style.transform = 'translateX(0%)';
+            void track.offsetWidth;
+            track.style.transition = '';
+        }
+        function next() {
+            if (index >= total) snapToStart();   // cliques rápidos antes do fim da transição
+            if (reduceMotion && index + 1 === total) go(0, false);   // sem transição, sem transitionend
+            else go(index + 1);
+        }
+        function prev() {
+            if (index === 0) { go(total, false); void track.offsetWidth; }
+            if (reduceMotion && index === total) { go(total - 1, false); return; }
+            go(index - 1);
+        }
+
+        function restart() {
+            clearInterval(timer);
+            if (!paused) timer = setInterval(next, DELAY);
+        }
+        function pause(state) {
+            paused = state;
+            root.classList.toggle('paused', state);
+            restart();
+        }
+
+        // navegação manual: setas e teclado
+        root.querySelector('.carousel-arrow.prev').addEventListener('click', () => { prev(); restart(); });
+        root.querySelector('.carousel-arrow.next').addEventListener('click', () => { next(); restart(); });
+        root.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft')  { e.preventDefault(); prev(); restart(); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); next(); restart(); }
+        });
+
+        root.addEventListener('mouseenter', () => pause(true));
+        root.addEventListener('mouseleave', () => pause(false));
+        root.addEventListener('focusin', () => pause(true));
+        root.addEventListener('focusout', () => pause(false));
+        document.addEventListener('visibilitychange', () => pause(document.hidden));
+
+        // arrastar no celular
+        let startX = null;
+        root.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, { passive: true });
+        root.addEventListener('touchend', e => {
+            if (startX === null) return;
+            const dx = e.changedTouches[0].clientX - startX;
+            if (Math.abs(dx) > 40) { dx < 0 ? next() : prev(); restart(); }
+            startX = null;
+        });
+
+        go(0, false);
+        restart();
+    })();
+    </script>
+
+</body>
+</html>

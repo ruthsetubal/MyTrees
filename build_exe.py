@@ -47,6 +47,7 @@ def build():
         f'{FRONTEND_DIR}{sep}frontend',
         # Backend sibling modules → packed at the root (same level as app.py)
         f'{os.path.join(BACKEND_DIR, "mytrees.py")}{sep}.',
+        f'{os.path.join(BACKEND_DIR, "ml_engine.py")}{sep}.',
         f'{os.path.join(BACKEND_DIR, "models.py")}{sep}.',
         f'{os.path.join(BACKEND_DIR, "auth.py")}{sep}.',
     ]
