@@ -1,14 +1,12 @@
 /**
- * MyTrees Auth - login/registro/sessão (same-origin, cookie de sessão Flask-Login).
- * Expõe window.MyTreesAuth.init({ onAuthenticated }).
+ * Login, cadastro e sessão (cookie do Flask-Login, mesma origem).
+ * Uso: MyTreesAuth.init({ onAuthenticated(user) { ... } })
  */
 (function (window, document) {
     'use strict';
 
-    const AUTH_API = '/api';
-    let onAuthenticatedCb = null;
-
-    function $(id) { return document.getElementById(id); }
+    const $ = id => document.getElementById(id);
+    let onAuthenticated = null;
 
     function showError(msg) {
         const box = $('auth-error');
@@ -17,133 +15,88 @@
         box.style.display = msg ? 'block' : 'none';
     }
 
-    function showOverlay() {
+    function setOverlay(visible) {
         const ov = $('auth-overlay');
-        if (ov) ov.style.display = 'flex';
-    }
-
-    function hideOverlay() {
-        const ov = $('auth-overlay');
-        if (ov) ov.style.display = 'none';
-    }
-
-    function showUser(user) {
-        const area = $('user-area');
-        const name = $('user-name');
-        if (name) name.textContent = user.username;
-        if (area) area.style.display = 'flex';
+        if (ov) ov.style.display = visible ? 'flex' : 'none';
     }
 
     function switchTab(tab) {
         showError('');
-        document.querySelectorAll('.auth-tab').forEach(function (btn) {
-            btn.classList.toggle('active', btn.dataset.tab === tab);
-        });
-        $('login-form').style.display = (tab === 'login') ? 'block' : 'none';
-        $('register-form').style.display = (tab === 'register') ? 'block' : 'none';
+        document.querySelectorAll('.auth-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+        $('login-form').style.display = tab === 'login' ? 'block' : 'none';
+        $('register-form').style.display = tab === 'register' ? 'block' : 'none';
     }
 
-    // Called once the user is authenticated (after /me, login or register).
-    function onSuccess(user) {
+    function signedIn(user) {
         showError('');
-        hideOverlay();
-        showUser(user);
-        if (typeof onAuthenticatedCb === 'function') {
-            onAuthenticatedCb(user);
-        }
+        setOverlay(false);
+        if ($('user-name')) $('user-name').textContent = user.username;
+        if ($('user-area')) $('user-area').style.display = 'flex';
+        if (typeof onAuthenticated === 'function') onAuthenticated(user);
     }
 
     async function postJSON(path, body) {
-        const res = await fetch(AUTH_API + path, {
+        const res = await fetch('/api' + path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
-            body: JSON.stringify(body || {})
+            body: JSON.stringify(body || {}),
         });
-        let data = {};
-        try { data = await res.json(); } catch (e) { /* sem corpo */ }
-        return { ok: res.ok, status: res.status, data: data };
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
     }
 
-    async function handleLogin(e) {
+    /** Envia o formulário e entra; senão mostra o erro do servidor ou `fallback`. */
+    async function submit(path, body, fallback) {
+        try {
+            const r = await postJSON(path, body);
+            if (r.ok && r.data.user) return signedIn(r.data.user);
+            showError(r.data.error || fallback);
+        } catch (e) {
+            showError('Servidor indisponível. Tente de novo em instantes.');
+        }
+    }
+
+    function handleLogin(e) {
         e.preventDefault();
         showError('');
-        const identifier = $('login-identifier').value.trim();
+        const username = $('login-identifier').value.trim();
         const password = $('login-password').value;
-        const remember = $('login-remember').checked;
-        if (!identifier || !password) {
-            showError('Preencha usuário/e-mail e senha.');
-            return;
-        }
-        const r = await postJSON('/login', { username: identifier, password: password, remember: remember });
-        if (r.ok && r.data.user) {
-            onSuccess(r.data.user);
-        } else {
-            showError(r.data.error || 'Não foi possível entrar.');
-        }
+        if (!username || !password) return showError('Preencha usuário/e-mail e senha.');
+        submit('/login', { username, password, remember: $('login-remember').checked }, 'Não foi possível entrar.');
     }
 
-    async function handleRegister(e) {
+    function handleRegister(e) {
         e.preventDefault();
         showError('');
-        const username = $('register-username').value.trim();
-        const email = $('register-email').value.trim();
         const password = $('register-password').value;
-        const password2 = $('register-password2').value;
-        if (password !== password2) {
-            showError('As senhas não conferem.');
-            return;
-        }
-        if (password.length < 8) {
-            showError('A senha deve ter pelo menos 8 caracteres.');
-            return;
-        }
-        const r = await postJSON('/register', { username: username, email: email, password: password });
-        if (r.ok && r.data.user) {
-            onSuccess(r.data.user);
-        } else {
-            showError(r.data.error || 'Não foi possível criar a conta.');
-        }
+        if (password !== $('register-password2').value) return showError('As senhas não conferem.');
+        if (password.length < 8) return showError('A senha deve ter pelo menos 8 caracteres.');
+        submit('/register', {
+            username: $('register-username').value.trim(),
+            email: $('register-email').value.trim(),
+            password,
+        }, 'Não foi possível criar a conta.');
     }
 
     async function handleLogout() {
-        try {
-            await postJSON('/logout', {});
-        } catch (e) { /* ignora */ }
-        // Recarrega para reiniciar o estado da aplicação e reexibir o login.
-        window.location.reload();
+        await postJSON('/logout').catch(() => {});
+        window.location.reload();   // reinicia a aplicação e volta ao login
     }
 
-    function wireUI() {
-        document.querySelectorAll('.auth-tab').forEach(function (btn) {
-            btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
-        });
-        const loginForm = $('login-form');
-        const registerForm = $('register-form');
-        const logoutBtn = $('logout-btn');
-        if (loginForm) loginForm.addEventListener('submit', handleLogin);
-        if (registerForm) registerForm.addEventListener('submit', handleRegister);
-        if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
-    }
-
-    const MyTreesAuth = {
+    window.MyTreesAuth = {
         async init(opts) {
-            onAuthenticatedCb = (opts && opts.onAuthenticated) || null;
-            wireUI();
-            // Verifica a sessão atual.
+            onAuthenticated = (opts && opts.onAuthenticated) || null;
+            document.querySelectorAll('.auth-tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+            if ($('login-form')) $('login-form').addEventListener('submit', handleLogin);
+            if ($('register-form')) $('register-form').addEventListener('submit', handleRegister);
+            if ($('logout-btn')) $('logout-btn').addEventListener('click', handleLogout);
             try {
-                const res = await fetch(AUTH_API + '/me', { credentials: 'same-origin' });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && data.user) {
-                        onSuccess(data.user);
-                        return;
-                    }
-                }
-            } catch (e) { /* servidor indisponível -> mostra login */ }
-            showOverlay();
-        }
+                const res = await fetch('/api/me', { credentials: 'same-origin' });
+                const data = res.ok ? await res.json() : null;
+                if (data && data.user) return signedIn(data.user);
+            } catch (e) { /* servidor indisponível: mostra o login */ }
+            setOverlay(true);
+        },
     };
-
-    window.MyTreesAuth = MyTreesAuth;
 })(window, document);

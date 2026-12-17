@@ -4,32 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MyTrees | Análise & Edição Filogenética</title>
-    <!-- Served at /app: resolve relative asset URLs against the site root -->
+    <!-- servida em /app: caminhos relativos a partir da raiz do site -->
     <base href="/">
 
-    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Serif:ital,wght@1,400&display=swap" rel="stylesheet">
     
-    <!-- Custom Style Sheet -->
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=3.20">
     
-    <!-- Premium Chat Typography (Forced Inline to Bypass Cache) -->
-    <style>
-        .chat-bubble { max-width: 92% !important; padding: 18px 24px !important; border-radius: 12px !important; font-size: 15px !important; line-height: 1.7 !important; letter-spacing: 0.1px !important; }
-        .chat-bubble.user { border-bottom-right-radius: 4px !important; }
-        .chat-bubble.ai { background: var(--bg-secondary) !important; color: var(--text-primary) !important; border: 1px solid var(--border-light) !important; box-shadow: var(--shadow-soft) !important; border-bottom-left-radius: 4px !important; }
-        .chat-bubble.ai strong { color: var(--accent-teal) !important; font-weight: 600 !important; }
-        .chat-bubble.ai h1, .chat-bubble.ai h2, .chat-bubble.ai h3 { margin-top: 20px !important; margin-bottom: 12px !important; color: var(--accent-coral) !important; font-size: 17px !important; font-family: var(--font-heading) !important; border-bottom: 1px solid var(--border-light) !important; padding-bottom: 6px !important; }
-        .chat-bubble.ai p { margin-bottom: 14px !important; }
-        .chat-bubble.ai ul, .chat-bubble.ai ol { margin-left: 24px !important; margin-bottom: 14px !important; }
-        .chat-bubble.ai li { margin-bottom: 6px !important; }
-        .chat-bubble.ai pre { background: var(--bg-primary) !important; padding: 16px !important; border-radius: 8px !important; overflow-x: auto !important; margin-bottom: 14px !important; font-family: var(--font-mono) !important; font-size: 13.5px !important; border: 1px solid var(--border-light) !important; }
-        .chat-bubble.ai code { background: var(--bg-primary) !important; padding: 2px 6px !important; border-radius: 4px !important; font-family: var(--font-mono) !important; font-size: 13.5px !important; color: var(--accent-coral) !important; }
-    </style>
-    
-    <!-- Markdown Parser -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script>
         if (localStorage.getItem('mytrees_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
@@ -37,7 +20,7 @@
 </head>
 <body class="view-matriz">
 
-    <!-- ─── Premium Application Header ──────────────────────────────────────── -->
+    <!-- ─── Cabeçalho ───────────────────────────────────────────────────────── -->
     <header>
         <div class="header-brand">
             <a href="/" aria-label="Voltar à página inicial">
@@ -45,7 +28,7 @@
             </a>
         </div>
 
-        <!-- Top-level view tabs -->
+        <!-- Abas -->
         <nav class="view-tabs" id="view-tabs">
             <button class="view-tab active" data-view="matriz" onclick="switchView('matriz', this)">Matriz</button>
             <button class="view-tab" data-view="workspace" onclick="switchView('workspace', this)">Árvore</button>
@@ -53,7 +36,7 @@
             <button class="view-tab" data-view="ia" onclick="switchView('ia', this)">IA</button>
         </nav>
 
-        <!-- Authenticated user area (hidden until logged in) -->
+        <!-- Usuário (aparece depois do login) -->
         <div id="user-area" class="user-area" style="display:none;">
             <span id="user-name" class="user-name"></span>
             <button class="btn btn-secondary btn-sm btn-auto" type="button" onclick="showDocs()">Documentação</button>
@@ -61,7 +44,7 @@
             <button id="logout-btn" class="btn btn-secondary btn-sm btn-auto" type="button">Sair</button>
         </div>
 
-        <!-- Theme Toggle -->
+        <!-- Tema claro/escuro -->
         <div class="theme-toggle" style="margin-left: 12px; display: flex; align-items: center;">
             <button id="btn-theme-toggle" class="btn btn-secondary btn-sm btn-auto" onclick="toggleTheme()" title="Alternar Modo Escuro/Claro">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="icon-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -69,7 +52,7 @@
         </div>
     </header>
 
-    <!-- ─── Authentication Overlay ──────────────────────────────────────────── -->
+    <!-- ─── Login ───────────────────────────────────────────────────────────── -->
     <div id="auth-overlay" class="auth-overlay" style="display:none;">
         <div class="auth-card">
             <div class="auth-brand">
@@ -84,7 +67,7 @@
 
             <div id="auth-error" class="auth-error" style="display:none;"></div>
 
-            <!-- Login form -->
+            <!-- Entrar -->
             <form id="login-form" class="auth-form">
                 <div class="form-group">
                     <label for="login-identifier">Usuário ou e-mail</label>
@@ -100,7 +83,7 @@
                 <button type="submit" class="btn btn-primary btn-fit">Entrar</button>
             </form>
 
-            <!-- Register form -->
+            <!-- Criar conta -->
             <form id="register-form" class="auth-form" style="display:none;">
                 <div class="form-group">
                     <label for="register-username">Nome de usuário</label>
@@ -123,12 +106,12 @@
         </div>
     </div>
 
-    <!-- ─── Workspace Grid ──────────────────────────────────────────────────── -->
+    <!-- ─── Aba Árvore ──────────────────────────────────────────────────────── -->
     <main>
-        <!-- Sidebar Controls -->
+        <!-- Barra lateral -->
         <section class="sidebar">
             
-            <!-- Accordion Section 1: Data Input -->
+            <!-- Dados -->
             <div class="accordion-section active">
                 <button class="accordion-header" onclick="toggleAccordion(this)">
                     <span>Entrada de Dados</span>
@@ -136,7 +119,7 @@
                 </button>
                 <div class="accordion-content">
 
-                    <!-- Drag and Drop Zone -->
+                    <!-- Arrastar arquivo -->
                     <div class="file-drag-zone" id="drop-zone">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -147,7 +130,7 @@
                         <input type="file" id="file-input" style="display: none;" accept=".fasta,.fas,.fa,.phy,.phylip,.csv,.txt,.nwk,.nex,.nexus,.tnt">
                     </div>
 
-                    <!-- Text Area Copy Paste input -->
+                    <!-- Colar texto -->
                     <div class="form-group">
                         <label for="raw-input">Conteúdo do Arquivo (FASTA, PHYLIP, Morfológico, NEWICK)</label>
                         <textarea id="raw-input" placeholder="Cole sequências moleculares (FASTA/PHYLIP), uma matriz de caracteres morfológicos, ou uma árvore Newick..." onchange="autoDetectMorphologicalModel()" onpaste="setTimeout(autoDetectMorphologicalModel, 100)"></textarea>
@@ -155,7 +138,7 @@
                 </div>
             </div>
 
-            <!-- Accordion Section 2: Phylogenetic Settings -->
+            <!-- Métodos e modelos -->
             <div class="accordion-section active">
                 <button class="accordion-header" onclick="toggleAccordion(this)">
                     <span>Métodos &amp; Modelos</span>
@@ -163,7 +146,7 @@
                 </button>
                 <div class="accordion-content">
 
-                    <!-- Distance model selector -->
+                    <!-- Modelo de distância -->
                     <div class="form-group" id="group-model">
                         <label for="distance-model">Modelo de Distância</label>
                         <select id="distance-model" onchange="updateModelHelper()">
@@ -180,33 +163,80 @@
                         <span class="input-helper" id="model-helper"><b>Modo morfológico:</b> Conta o número absoluto de estados divergentes (Distância de Hamming). Para sequências de DNA, selecione um modelo molecular acima.</span>
                     </div>
 
-                    <!-- Reconstruction method selector -->
+                    <!-- Método -->
                     <div class="form-group" id="group-method">
                         <label for="reconstruct-method">Método de Reconstrução</label>
                         <select id="reconstruct-method">
-                            <option value="NJ" selected>Neighbor Joining (NJ) - Agrupamento Livre</option>
+                            <option value="BAYES" selected>Inferência Bayesiana (MCMC, como o MrBayes)</option>
+                            <option value="MP">Máxima Parcimônia (Heurística Fitch)</option>
+                            <option value="ML">Máxima Verossimilhança (ML + busca NNI)</option>
+                            <option value="NJ">Neighbor Joining (NJ) - Agrupamento Livre</option>
                             <option value="BIONJ">BIONJ (NJ com variâncias, Gascuel 1997)</option>
                             <option value="UPGMA">UPGMA (Agrupamento Ultramétrico)</option>
                             <option value="WPGMA">WPGMA (Ultramétrico Ponderado)</option>
                             <option value="FM">Fitch-Margoliash (Mínimos Quadrados + NNI)</option>
                             <option value="ME">Evolução Mínima Balanceada (ME + NNI)</option>
-                            <option value="MP">Máxima Parsimônia (Heurística Fitch)</option>
-                            <option value="ML">Máxima Verossimilhança (ML + busca NNI)</option>
                         </select>
                         <span class="input-helper" id="method-helper"></span>
                     </div>
 
-                    <!-- Opções da Máxima Verossimilhança -->
+                    <!-- Opções da Inferência Bayesiana -->
+                    <div class="form-group" id="group-bayes-options" style="display: none;">
+                        <label for="bayes-stop">Parar quando convergir</label>
+                        <select id="bayes-stop">
+                            <option value="0.01" selected>ASDSF &lt; 0,01 (recomendado para publicar)</option>
+                            <option value="0.02">ASDSF &lt; 0,02</option>
+                            <option value="0.05">ASDSF &lt; 0,05 (exploratório)</option>
+                            <option value="0">Não parar: rodar até o máximo de gerações</option>
+                        </select>
+
+                        <div style="margin-top: 10px;">
+                            <label for="bayes-generations">Máximo de gerações</label>
+                            <select id="bayes-generations">
+                                <option value="200000">200.000</option>
+                                <option value="1000000">1.000.000</option>
+                                <option value="5000000" selected>5.000.000</option>
+                                <option value="20000000">20.000.000</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="bayes-chains">Cadeias por corrida</label>
+                            <select id="bayes-chains">
+                                <option value="1" selected>1 cadeia (mais rápido)</option>
+                                <option value="4">4 cadeias aquecidas (MC³, como o MrBayes)</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="bayes-brlen-prior">Prior dos comprimentos de ramo</label>
+                            <select id="bayes-brlen-prior">
+                                <option value="gammadir" selected>Gama-Dirichlet (padrão do MrBayes 3.2.10; Rannala, Zhu &amp; Yang 2012)</option>
+                                <option value="exp">Exponencial(10) independente (padrão antigo)</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="bayes-prior-only">Dados</label>
+                            <select id="bayes-prior-only">
+                                <option value="0" selected>Usar as sequências (análise normal)</option>
+                                <option value="1">Rodar sem dados: amostrar só a prior (teste)</option>
+                            </select>
+                        </div>
+                        <span class="input-helper">A análise roda em segundo plano, com várias corridas independentes em paralelo (uma por núcleo do processador). O progresso aparece sobre a árvore, e ela para sozinha quando as corridas concordam (ASDSF abaixo do alvo). Você pode <b>parar a qualquer momento</b>, e a árvore é montada com as amostras feitas até ali. Use MC³ se o ASDSF estagnar: as cadeias aquecidas saltam entre regiões separadas da posterior, mas cada geração custa 4 vezes mais. Priors (as mesmas do MrBayes 3.2.10): topologias uniformes, ramos gama-Dirichlet (ou Exponencial(10)), razões de taxa Dirichlet, α Exponencial(1). Com muitos táxons, a Exponencial(10) independente impõe uma prior forte no comprimento total da árvore e pode alongá-la; a gama-Dirichlet põe uma prior difusa no comprimento total. Para ver se a prior pesa no resultado, rode com as duas e compare. <b>Rodar sem dados</b> amostra só a prior: confere se o programa a reproduz e, comparado com a análise normal, mostra o que vem dos dados. Os passos dos movimentos se ajustam sozinhos (autotune). Requer servidor.</span>
+                    </div>
+
+                    <!-- Opções da Máxima Verossimilhança e da Bayesiana -->
                     <div class="form-group" id="group-ml-options" style="display: none;">
-                        <label for="ml-rate-het">Variação de taxa entre sítios (ML)</label>
+                        <label for="ml-rate-het">Variação de taxa entre sítios</label>
                         <select id="ml-rate-het">
                             <option value="0" selected>Taxa única para todos os sítios (mais rápido)</option>
                             <option value="1">Gama discreta, 4 categorias (+G4)</option>
                         </select>
-                        <span class="input-helper">+G4 (Yang 1994) estima o parâmetro α da gama, como o IQ-TREE e o RAxML. Quase sempre melhora o ajuste; deixa a análise cerca de 4 vezes mais lenta.</span>
+                        <span class="input-helper">+G4 (Yang 1994) estima o parâmetro α da gama (na Bayesiana, α é amostrado na MCMC), como o IQ-TREE, o RAxML e o MrBayes. Quase sempre melhora o ajuste; deixa a análise cerca de 4 vezes mais lenta.</span>
                     </div>
 
-                    <!-- Parsimony Search Options -->
+                    <!-- Opções da parcimônia -->
                     <div class="form-group" id="group-parsimony-options" style="display: none;">
                         <label for="parsimony-intensity">Intensidade da Busca (Máxima Parsimônia)</label>
                         <select id="parsimony-intensity">
@@ -215,12 +245,12 @@
                             <option value="exhaustive">Força Bruta (5 réplicas, até 120 ciclos de ratchet)</option>
                             <option value="ultra">Ultra (10 réplicas, até 200 ciclos de ratchet)</option>
                         </select>
-                        <span class="input-helper">Árvores de Wagner + rearranjo SPR/TBR + ratchet de Nixon. Cada réplica para quando o ratchet deixa de achar árvores mais curtas. Ramos de comprimento zero são colapsados, como no TNT. Com 42 táxons: cerca de 5 s (Normal) a 1 min (Ultra).</span>
+                        <span class="input-helper">Árvores de Wagner + rearranjo SPR/TBR + ratchet de Nixon. Cada réplica para quando o ratchet deixa de achar árvores mais curtas. Ramos de comprimento zero são colapsados. Com 42 táxons: cerca de 5 s (Normal) a 1 min (Ultra).</span>
 
                         <div style="margin-top: 10px;">
                             <label for="parsimony-rearrange">Rearranjo de Ramos (Branch Swapping)</label>
                             <select id="parsimony-rearrange">
-                                <option value="tbr" selected>TBR (Tree Bisection & Reconnection - Modo mais agressivo do TNT)</option>
+                                <option value="tbr" selected>TBR (Tree Bisection & Reconnection - Modo mais agressivo)</option>
                                 <option value="spr">SPR (Subtree Pruning & Regrafting Clássico)</option>
                             </select>
                         </div>
@@ -234,9 +264,32 @@
                                 <option value="20">20 réplicas independentes (super varredura)</option>
                             </select>
                         </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="parsimony-consensus">Consenso das Árvores Mais Parcimoniosas</label>
+                            <div class="form-row label-config-row">
+                                <select id="parsimony-consensus" onchange="syncConsensusUI()">
+                                    <option value="strict" selected>Estrito (clados em todas)</option>
+                                    <option value="majority">Maioria (regra da maioria)</option>
+                                </select>
+                                <input type="number" id="majority-cutoff" min="50" max="100" step="1" value="50" title="Frequência mínima (%) para o clado entrar no consenso de maioria" style="max-width: 78px;" hidden>
+                            </div>
+                            <span class="input-helper" id="consensus-helper">Após a busca, TBR sobre as árvores mais curtas guarda todas as de mesmo comprimento. O nº de árvores aparece em Estatísticas. Estrito: só clados presentes em todas.</span>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <label for="bremer-time">Suporte de Bremer</label>
+                            <select id="bremer-time">
+                                <option value="0">Não calcular</option>
+                                <option value="15">Rápido (até 15 s)</option>
+                                <option value="60" selected>Padrão (até 1 min)</option>
+                                <option value="180">Completo (até 3 min)</option>
+                            </select>
+                            <span class="input-helper">Passos extras necessários para perder cada clado do consenso estrito (busca de árvores subótimas com TBR e restrição negativa). Aparece abaixo dos ramos.</span>
+                        </div>
                     </div>
 
-                    <!-- Bootstrap replicates -->
+                    <!-- Bootstrap -->
                     <div class="form-group" id="group-bootstrap">
                         <label for="bootstrap-reps">Réplicas de Bootstrap</label>
                         <select id="bootstrap-reps">
@@ -248,7 +301,7 @@
                         <span class="input-helper" id="bootstrap-helper">Suporte dos ramos: cada réplica é analisada com o mesmo método da árvore. Requer servidor. Na parcimônia, 100 réplicas levam cerca de 2 min com 42 táxons.</span>
                     </div>
 
-                    <!-- Outgroup selection -->
+                    <!-- Outgroup -->
                     <div class="form-group" id="group-outgroup">
                         <label for="outgroup-input">Linhagem Basal (Outgroup)</label>
                         <input type="text" id="outgroup-input" list="outgroup-options" autocomplete="off" spellcheck="false"
@@ -257,7 +310,7 @@
                                style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border-light); background: var(--bg-primary); color: var(--text-primary); font-family: inherit;">
                         <datalist id="outgroup-options"></datalist>
                         <div class="outgroup-status" id="outgroup-status" aria-live="polite"></div>
-                        <span class="input-helper">Use os nomes exatamente como aparecem nos dados (comece a digitar para ver a lista). Vários táxons: separe por vírgula. Um táxon: a raiz fica no ramo dele, como no TNT. Vários: a raiz separa esse grupo do resto da árvore. Requer o servidor ligado.</span>
+                        <span class="input-helper">Use os nomes exatamente como aparecem nos dados (comece a digitar para ver a lista). Vários táxons: separe por vírgula. Um táxon: a raiz fica no ramo dele. Vários: a raiz separa esse grupo do resto da árvore. Requer o servidor ligado. Vazio: a árvore aparece sem raiz (radial), e você pode enraizar depois pelo ponto médio ou num ramo. UPGMA e WPGMA já saem enraizados.</span>
                     </div>
 
                     <button class="btn btn-primary" id="build-btn" onclick="buildPhylogeny()">
@@ -273,13 +326,13 @@
 
         </section>
 
-        <!-- Center Main Dashboard Viewport -->
+        <!-- Área da árvore -->
         <section class="viewport-container">
             
-            <!-- Floating Navigation & Layout Toolbar -->
+            <!-- Barra de ferramentas -->
             <div class="toolbar">
                 
-                <!-- Layout topologes switcher -->
+                <!-- Layouts -->
                 <div class="toolbar-group">
                     <span class="toolbar-label">Topologia:</span>
                     <button class="tool-btn active" id="btn-layout-rect-phy" title="Filograma Retangular" onclick="changeTreeLayout('rectangular-phylogram', this)">
@@ -306,7 +359,7 @@
                         </svg>
                     </button>
                     <button class="tool-btn" id="btn-layout-circ-phy" title="Filograma Circular" onclick="changeTreeLayout('circular-phylogram', this)">
-                        <!-- Circular Visual Icon -->
+                        <!-- Circular -->
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="10" stroke-dasharray="3 3"></circle>
                             <line x1="12" y1="12" x2="20" y2="8"></line>
@@ -323,11 +376,20 @@
                             <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
                         </svg>
                     </button>
+                    <button class="tool-btn" id="btn-layout-radial" title="Radial (sem raiz)" onclick="changeTreeLayout('radial', this)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <line x1="9" y1="12" x2="15" y2="12"></line>
+                            <line x1="9" y1="12" x2="4" y2="6"></line>
+                            <line x1="9" y1="12" x2="4" y2="18"></line>
+                            <line x1="15" y1="12" x2="20" y2="6"></line>
+                            <line x1="15" y1="12" x2="20" y2="18"></line>
+                        </svg>
+                    </button>
                 </div>
 
                 <div class="toolbar-divider"></div>
 
-                <!-- Scaling controls -->
+                <!-- Zoom -->
                 <div class="toolbar-group">
                     <span class="toolbar-label">Zoom:</span>
                     <button class="tool-btn" onclick="zoomTree(0.2)" title="Aumentar Zoom (+)">
@@ -352,11 +414,40 @@
 
                 <div class="toolbar-divider"></div>
 
-                <!-- Scientific Actions -->
+                <!-- Ações -->
                 <div class="toolbar-group">
-                    <button class="btn btn-secondary btn-sm" id="btn-figtree-preset" title="Aplicar Estilo FigTree / Publicação Científica (Cladograma, Times New Roman, Rótulos Alinhados)" onclick="applyFigTreePresetUI()" style="font-weight: 600; color: #0b3d50; border-color: #2b9e9e;">
-                        ✦ Estilo FigTree
+                    <button class="btn btn-secondary btn-sm tv-btn" id="btn-tree-values" title="Escolher os valores mostrados nos ramos: suporte, Bremer, frequência, sinapomorfias, comprimento" onclick="toggleTreeValuesPanel(event)">
+                        Valores na árvore ▾
                     </button>
+                    <div id="tree-values-panel" class="tv-panel" role="dialog" aria-label="Valores na árvore" hidden>
+                        <div id="tv-dyn"></div>
+                        <!-- Caracteres na árvore (sinapomorfias e mapeamento de estados) -->
+                        <div class="tv-chars" id="chars-tree-panel">
+                            <div class="tv-sub">Caracteres</div>
+                            <div class="tv-row"><label class="tv-check" title="Mudanças de estado em cada ramo, como no WinClada"><input type="checkbox" id="toggle-char-marks" oninput="updateCharDisplay()">
+                                <span><b>Mudanças nos ramos</b><small>Marcas no ramo, como no WinClada.</small></span></label></div>
+                            <div class="tv-row"><label class="tv-check" title="Mudanças que só ocorrem em algumas das reconstruções igualmente parcimoniosas"><input type="checkbox" id="toggle-char-ambiguous" oninput="updateCharDisplay()">
+                                <span><b>Incluir mudanças ambíguas</b><small>Presentes só em parte das reconstruções igualmente parcimoniosas.</small></span></label></div>
+                            <div class="tv-row tv-pair">
+                                <label class="tv-check" title="Número do caractere acima da marca"><input type="checkbox" id="toggle-char-numbers" checked oninput="updateCharDisplay()"><span>Nº do caractere</span></label>
+                                <label class="tv-check" title="Estado derivado abaixo da marca"><input type="checkbox" id="toggle-char-states" checked oninput="updateCharDisplay()"><span>Estado derivado</span></label>
+                            </div>
+                            <div class="char-key" aria-hidden="true">
+                                <span><i class="ck-solid"></i>sem homoplasia</span>
+                                <span><i class="ck-open"></i>homoplástico</span>
+                                <span><i class="ck-amb"></i>ambígua</span>
+                            </div>
+                            <div id="tv-syn"></div>
+                            <div class="tv-row tv-map">
+                                <label for="char-map-select">Colorir ramos pelo caractere</label>
+                                <select id="char-map-select" onchange="updateCharDisplay()">
+                                    <option value="-1">Nenhum</option>
+                                </select>
+                            </div>
+                            <span class="input-helper" id="char-tree-helper">Construa a árvore a partir de uma matriz de caracteres (servidor ligado) para ver as mudanças de estado. Os nomes vêm da lista de caracteres da aba Matriz.</span>
+                        </div>
+                        <div class="tv-note">Valores acima do ramo são unidos por "/" (ex.: bootstrap/PP). Os de baixo ficam empilhados.</div>
+                    </div>
                     <button class="btn btn-secondary btn-sm" id="undo-btn" title="Desfazer última alteração (Ctrl+Z)" onclick="undoLastChange()" disabled>
                         ↶ Desfazer
                     </button>
@@ -373,7 +464,7 @@
 
             </div>
 
-            <!-- SVG Workspace Canvas -->
+            <!-- Desenho -->
             <div class="svg-workspace" id="canvas-area" style="overflow: auto;">
                 <div id="empty-state" class="empty-state">
                     <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -382,11 +473,27 @@
                     <p>Carregue um arquivo ou cole seus dados<br>(FASTA, PHYLIP ou Newick) e clique em <strong>Construir Árvore</strong>.</p>
                 </div>
                 <svg id="tree-svg"></svg>
+                <!-- Progresso da Bayesiana -->
+                <div class="bayes-progress" id="bayes-progress" role="status" aria-live="polite" hidden>
+                    <div class="bp-head">
+                        <strong>Inferência Bayesiana</strong>
+                        <span class="bp-elapsed" id="bp-elapsed">0 s</span>
+                    </div>
+                    <div class="bp-row"><span>Gerações</span><span id="bp-gen">–</span></div>
+                    <div class="bp-bar" aria-hidden="true"><span id="bp-gen-bar"></span></div>
+                    <div class="bp-row"><span title="Desvio padrão médio das frequências dos clados entre as corridas: quanto menor, mais as corridas concordam">Convergência (ASDSF)</span><span id="bp-asdsf">–</span></div>
+                    <div class="bp-bar bp-conv" aria-hidden="true"><span id="bp-conv-bar"></span></div>
+                    <div class="bp-row"><span title="Tamanho efetivo de amostra: quantas amostras independentes as amostras feitas valem, no parâmetro pior amostrado. Precisa chegar a 200">Amostra efetiva (ESS mín.)</span><span id="bp-ess">–</span></div>
+                    <div class="bp-row"><span title="Fator de redução de escala potencial: compara as corridas em cada parâmetro contínuo. Precisa ficar em até 1,02">Concordância dos parâmetros (PSRF máx.)</span><span id="bp-psrf">–</span></div>
+                    <svg class="bp-spark" id="bp-spark" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+                    <p class="bp-note" id="bp-note">Iniciando as corridas…</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="bp-stop" onclick="stopBayesJob()">Parar e montar a árvore</button>
+                </div>
             </div>
 
         </section>
 
-        <!-- Right Properties Panel -->
+        <!-- Painel de personalização -->
         <aside class="properties-panel">
 
             <!-- Accordion: Aparência (fundo) -->
@@ -421,7 +528,7 @@
                 </div>
             </div>
 
-            <!-- Accordion Section 3: Labels Settings -->
+            <!-- Rótulos -->
             <div class="accordion-section active">
                 <button class="accordion-header" onclick="toggleAccordion(this)">
                     <span>Configurações de Rótulos</span>
@@ -429,7 +536,7 @@
                 </button>
                 <div class="accordion-content">
                     
-                    <!-- Leaf labels toggle and style -->
+                    <!-- Nomes das pontas -->
                     <div class="form-group label-config-section">
                         <div class="style-grid-row">
                             <label class="label-taxa">Nomes dos Táxons</label>
@@ -477,7 +584,7 @@
                         </div>
                     </div>
 
-                    <!-- Bootstrap Labels toggle and style -->
+                    <!-- Suporte -->
                     <div class="form-group label-config-section">
                         <div class="style-grid-row">
                             <label class="label-bootstrap">Valores de Bootstrap</label>
@@ -495,7 +602,25 @@
                         </div>
                     </div>
 
-                    <!-- Branch length Labels toggle and style -->
+                    <!-- Bremer -->
+                    <div class="form-group label-config-section">
+                        <div class="style-grid-row">
+                            <label class="label-bremer" title="Suporte de Bremer (parcimônia), desenhado abaixo do ramo">Suporte de Bremer</label>
+                            <input type="checkbox" id="toggle-bremer" checked oninput="updateLabelConfig()">
+                        </div>
+                        <div class="form-row label-config-row">
+                            <div class="form-group">
+                                <label>Tamanho</label>
+                                <input type="number" id="bremer-size" value="10" min="6" max="24" oninput="updateLabelConfig()">
+                            </div>
+                            <div class="form-group">
+                                <label>Cor</label>
+                                <input type="color" id="bremer-color" value="#9a4a16" oninput="updateLabelConfig()" class="color-input-block">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Comprimento dos ramos -->
                     <div class="form-group">
                         <div class="style-grid-row">
                             <label class="label-branch">Comprimento do Ramo</label>
@@ -516,7 +641,7 @@
                 </div>
             </div>
 
-            <!-- Accordion Section 4: Tree Aesthetics (FigTree style) -->
+            <!-- Ramos -->
             <div class="accordion-section active" id="figtree-panel">
                 <button class="accordion-header" onclick="toggleAccordion(this)">
                     <span>Estilo &amp; Ações</span>
@@ -524,7 +649,7 @@
                 </button>
                 <div class="accordion-content">
                     
-                    <!-- Actions section -->
+                    <!-- Ações sobre a seleção -->
                     <div class="stylist-section">
                         <span class="stylist-section-title" style="display:block; margin-bottom:8px;">Seleção</span>
                         <div class="selection-info" id="selection-info">Nada selecionado. <span>Clique em um ramo, num nome ou num triângulo.</span></div>
@@ -551,7 +676,7 @@
                         <div class="tree-action-hint" id="tree-action-hint" role="status" aria-live="polite"></div>
                     </div>
 
-                    <!-- Aesthetics Stroke styling section -->
+                    <!-- Estilo do ramo selecionado -->
                     <div class="stylist-section" style="margin-top: 16px;">
                         <span class="stylist-section-title" style="display:block; margin-bottom:8px;">Estética do Ramo Selecionado</span>
                         
@@ -621,7 +746,7 @@
         </aside>
     </main>
 
-    <!-- Export Modal -->
+    <!-- Exportação -->
     <div class="modal-overlay" id="export-modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -655,2439 +780,13 @@
         </div>
     </div>
 
-    <!-- Load Local Modules and Orchestration Script -->
-    <script src="mytrees.js?v=3.1"></script>
-    <script src="visualization.js?v=3.1"></script>
-    <script src="auth.js"></script>
-    
-    <!-- ─── Core Orchestrator Script ──────────────────────────────────────── -->
-    <script>
-        window.currentStats = null;
-        // Server integration ping check. Relative path keeps requests same-origin
-        // so the session cookie is sent and there is no CORS dependency.
-        const API_URL = '/api';
-        let serverActive = false;
-
-        async function checkServerConnection() {
-            try {
-                const response = await fetch(`${API_URL}/test`, { method: 'GET', mode: 'cors' });
-                serverActive = response.ok;
-            } catch (e) {
-                serverActive = false;
-            }
-            if (typeof scheduleOutgroupCheck === 'function') scheduleOutgroupCheck();
-        }
-
-        // Accordion collapsible trigger
-        function toggleAccordion(button) {
-            const section = button.parentElement;
-            section.classList.toggle('active');
-        }
-
-        // Dynamic helper text for the distance model selector
-        function updateModelHelper() {
-            const model = document.getElementById('distance-model').value;
-            const helper = document.getElementById('model-helper');
-            if (!helper) return;
-            const texts = {
-                'none': '<b>Modo morfológico:</b> Conta o número absoluto de estados divergentes (Distância de Hamming). Adequado para matrizes de caracteres discretos (0, 1, 2, ?).',
-                'JC69': 'Modelo com taxa de substituição única. Assume frequências iguais de bases (A=C=G=T=25%).',
-                'K2P':  'Diferencia transições (A↔G, C↔T) de transversões. Modelo mais utilizado.',
-                'F84':  'Modelo com frequências empíricas de bases e parâmetro de transição/transversão.',
-                'TN93': 'Frequências empíricas e duas taxas de transição (A↔G e C↔T) diferentes. Generaliza K2P, F84 e HKY.',
-                'LogDet': 'Distância paralinear não-paramétrica. Robusto contra variação composicional.',
-                'p-distance': 'Proporção bruta de sítios diferentes. Sem correção para substituições múltiplas.'
-            };
-            const method = document.getElementById('reconstruct-method');
-            let extra = '';
-            if (method && method.value === 'ML') {
-                const mlName = { none: 'JC69', 'p-distance': 'JC69', JC69: 'JC69', K2P: 'K2P', F84: 'F84', TN93: 'TN93', LogDet: 'GTR' }[model] || 'JC69';
-                extra = ` <b>Na ML:</b> DNA usa o modelo ${mlName}${model === 'LogDet' ? ' (o mais geral, com 6 taxas)' : ''}; matrizes morfológicas usam Mk/Mkv automaticamente.`;
-            }
-            helper.innerHTML = (texts[model] || '') + extra;
-        }
-
-        // Auto-select Hamming model when morphological data is detected
-        function autoDetectMorphologicalModel() {
-            const rawText = (document.getElementById('raw-input').value || '').trim();
-            if (!rawText) return;
-            // Check if data contains typical morphological states (mostly 0-9 and ?)
-            const lines = rawText.split(/\r?\n/).filter(l => l.trim());
-            const dataLines = lines.slice(0, 8);
-            let morphoScore = 0;
-            let molecularScore = 0;
-            for (const line of dataLines) {
-                if (line.startsWith('>')) { molecularScore += 2; continue; }
-                const parts = line.trim().split(/\s+/);
-                if (parts.length < 2) continue;
-                const vals = parts.slice(1).join('');
-                // Count morphological chars (0-9, ?) vs molecular chars (ACGT)
-                for (const ch of vals) {
-                    if ('0123456789'.includes(ch)) morphoScore++;
-                    else if ('?-'.includes(ch)) morphoScore += 0.5;
-                    else if ('ACGTacgt'.includes(ch)) molecularScore++;
-                }
-            }
-            const modelSelect = document.getElementById('distance-model');
-            if (morphoScore > molecularScore && morphoScore > 3) {
-                modelSelect.value = 'none';
-                updateModelHelper();
-            }
-        }
-
-        // Tab switcher for bottom stats drawer
-        function switchDrawerTab(tabId, button) {
-            document.querySelectorAll('.drawer-tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.drawer-tab-content').forEach(c => c.classList.remove('active'));
-            
-            button.classList.add('active');
-            document.getElementById(tabId).classList.add('active');
-        }
-
-        // Input type selection controller
-        // Auto-detecta o tipo de entrada pelo conteudo (FASTA, PHYLIP,
-        // matriz de distancias, matriz de caracteres morfologicos ou Newick).
-        function detectInputType(text) {
-            const t = (text || '').trim();
-            if (!t) return 'alignment';
-            // FASTA
-            if (t[0] === '>') return 'alignment';
-            // Newick
-            if (t[0] === '(') return 'newick';
-            // NEXUS & TNT
-            if (t.toUpperCase().startsWith('#NEXUS') || /\bMATRIX\b/i.test(t)) return 'alignment';
-            if (/\bxread\b/i.test(t)) return 'alignment';
-
-            const lines = t.split(/\r?\n/).filter(l => l.trim());
-            const tok = s => s.replace(/[;,\t]+/g, ' ').trim().split(/\s+/);
-
-            // Check PHYLIP header: first line with 1 or 2 integers only
-            const first = tok(lines[0]);
-            const isPhylipHeader = (first.length === 2 && /^\d+$/.test(first[0]) && /^\d+$/.test(first[1]));
-            const isCountLine = (first.length === 1 && /^\d+$/.test(first[0]));
-
-            // Examine data lines (skip header if present)
-            const dataStart = (isPhylipHeader || isCountLine) ? 1 : 0;
-            const sampleLines = lines.slice(dataStart, dataStart + 5);
-
-            // Gather all numeric tokens from data lines (skip first token = taxon name)
-            let hasDecimals = false;
-            let hasMissing = false;       // ? or - in value columns
-            let hasSmallIntegers = false;  // values are 0-9 (single digit, character states)
-            let totalNumTokens = 0;
-
-            for (const line of sampleLines) {
-                const parts = tok(line);
-                if (parts.length < 2) continue;
-                // parts[0] is taxon name, rest are values
-                const vals = parts.slice(1);
-                for (const v of vals) {
-                    if (v === '?' || v === '-') {
-                        hasMissing = true;
-                        continue;
-                    }
-                    if (/^-?\d+\.\d+$/.test(v) || /^-?\d+[eE][+-]?\d+$/.test(v)) {
-                        hasDecimals = true;
-                        totalNumTokens++;
-                    } else if (/^\d$/.test(v)) {
-                        // Single digit 0-9: typical morphological state
-                        hasSmallIntegers = true;
-                        totalNumTokens++;
-                    } else if (/^\d+$/.test(v)) {
-                        totalNumTokens++;
-                    }
-                }
-            }
-
-            // --- Decision logic ---
-
-            // PHYLIP alignment header (ntaxa nchars): always alignment
-            if (isPhylipHeader) return 'alignment';
-
-            // If there's missing data (? or -) in the numeric columns, or only
-            // single-digit integers, it's almost certainly morphological characters
-            if (hasMissing && !hasDecimals) return 'alignment';
-            if (hasSmallIntegers && !hasDecimals && !hasMissing) {
-                // All values are single digits (0-9) with no decimals:
-                // morphological matrix (e.g. "Taxon 0 1 0 2 1")
-                return 'alignment';
-            }
-
-            // Count-only PHYLIP header (just "N") => distance matrix
-            if (isCountLine) return 'matrix';
-
-            // CSV with commas => distance matrix
-            const hasCommas = lines.slice(0, 3).some(l => l.includes(','));
-            if (hasCommas && hasDecimals) return 'matrix';
-
-            // Lines with decimal floats and many numeric columns => distance matrix
-            if (hasDecimals && totalNumTokens >= 2) return 'matrix';
-
-            // Fallback: treat as alignment
-            return 'alignment';
-        }
-
-
-        // File Drag and Drop handlers
-        function setupDropZone(zoneId, fileInputId) {
-            const dropZone = document.getElementById(zoneId);
-            const fileInput = document.getElementById(fileInputId);
-            if (!dropZone || !fileInput) return;
-            
-            dropZone.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                dropZone.style.borderColor = 'var(--accent-cyan)';
-                dropZone.style.background = 'rgba(34, 211, 238, 0.02)';
-            });
-            dropZone.addEventListener('dragleave', () => {
-                dropZone.style.borderColor = 'var(--border-medium)';
-                dropZone.style.background = 'transparent';
-            });
-            dropZone.addEventListener('drop', (e) => {
-                e.preventDefault();
-                dropZone.style.borderColor = 'var(--border-medium)';
-                dropZone.style.background = 'transparent';
-                if (e.dataTransfer.files.length > 0) handleUploadedFile(e.dataTransfer.files[0], fileInputId);
-            });
-            dropZone.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', (e) => {
-                if (e.target.files.length > 0) handleUploadedFile(e.target.files[0], fileInputId);
-            });
-        }
-        
-        document.addEventListener('DOMContentLoaded', () => {
-            setupDropZone('drop-zone', 'file-input');
-            setupDropZone('matriz-drop', 'matriz-file');
-
-            // Toggle parsimony intensity selector when method is MP
-            const methodSel = document.getElementById('reconstruct-method');
-            if (methodSel) {
-                const METHOD_HELP = {
-                    NJ: 'Saitou & Nei (1987). Ramos negativos viram zero e a diferença passa ao ramo irmão (como MEGA e PAUP*).',
-                    BIONJ: 'NJ que pondera as distâncias pela variância estimada. É a árvore inicial do PhyML, IQ-TREE e FastME.',
-                    UPGMA: 'Agrupamento pela média; supõe relógio molecular (árvore ultramétrica).',
-                    WPGMA: 'Como o UPGMA, mas cada grupo pesa igual na média.',
-                    FM: 'Mínimos quadrados ponderados (Fitch & Margoliash 1967, P = 2, como o fitch do PHYLIP), com ramos não negativos e busca NNI a partir do BIONJ.',
-                    ME: 'Evolução mínima balanceada (Desper & Gascuel 2002, como o FastME): busca NNI que minimiza o comprimento da árvore, a partir do BIONJ.',
-                    MP: 'Fitch/Hartigan com códigos ambíguos e polimorfismos tratados como conjuntos de estados (como TNT e PAUP*).',
-                    ML: 'Poda de Felsenstein, ramos por Newton-Raphson, parâmetros do modelo estimados e busca NNI a partir do BIONJ (como o PhyML). Mostra lnL, AIC e BIC.'
-                };
-                const updateParsimonyUI = () => {
-                    const m = methodSel.value;
-                    const groupPars = document.getElementById('group-parsimony-options');
-                    if (groupPars) groupPars.style.display = m === 'MP' ? 'block' : 'none';
-                    const groupMl = document.getElementById('group-ml-options');
-                    if (groupMl) groupMl.style.display = m === 'ML' ? 'block' : 'none';
-                    const mh = document.getElementById('method-helper');
-                    if (mh) mh.textContent = METHOD_HELP[m] || '';
-                    const bh = document.getElementById('bootstrap-helper');
-                    if (bh) bh.textContent = m === 'ML'
-                        ? 'Na ML o suporte é o SH-aLRT (Guindon et al. 2010), o mesmo teste rápido do IQ-TREE e do PhyML: o nº escolhido é o de réplicas RELL. Valores ≥ 80% indicam ramo confiável. Requer servidor.'
-                        : 'Suporte dos ramos: cada réplica é analisada com o mesmo método da árvore. Requer servidor. Na parcimônia, 100 réplicas levam cerca de 2 min com 42 táxons.';
-                    updateModelHelper();
-                };
-                methodSel.addEventListener('change', updateParsimonyUI);
-                updateParsimonyUI();
-            }
-        });
-
-        function handleUploadedFile(file, inputId) {
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                if (inputId === 'matriz-file') {
-                    document.getElementById('matriz-input').value = evt.target.result;
-                } else {
-                    document.getElementById('raw-input').value = evt.target.result;
-                    // Auto-detect if the data is morphological and switch model
-                    autoDetectMorphologicalModel();
-                    if (typeof scheduleOutgroupCheck === 'function') scheduleOutgroupCheck();
-                }
-            };
-            reader.readAsText(file);
-        }
-
-        // ─── Redesenho agrupado ───────────────────────────────────────────────
-        // Sliders e seletores de cor disparam dezenas de eventos por segundo;
-        // agrupar em um único redesenho por quadro evita que a tela trave.
-        let _renderQueued = false;
-        function scheduleRender() {
-            if (_renderQueued) return;
-            _renderQueued = true;
-            requestAnimationFrame(() => {
-                _renderQueued = false;
-                const svg = document.getElementById('tree-svg');
-                if (svg && window.MyTreesViz.tree) window.MyTreesViz.render(svg);
-            });
-        }
-        function rerenderTree() { scheduleRender(); }
-
-        const byId = (id) => document.getElementById(id);
-        const valOf = (id, fallback) => { const e = byId(id); return e ? e.value : fallback; };
-        const checked = (id, fallback) => { const e = byId(id); return e ? e.checked : fallback; };
-
-        // Mensagem curta no painel de ações (substitui os alert())
-        let _hintTimer = null;
-        function showTreeHint(msg) {
-            const h = byId('tree-action-hint');
-            if (!h) return;
-            h.textContent = msg;
-            h.classList.add('show');
-            clearTimeout(_hintTimer);
-            _hintTimer = setTimeout(() => h.classList.remove('show'), 3500);
-        }
-        function requireSelection() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) {
-                showTreeHint('Clique em um ramo da árvore para selecioná-lo primeiro.');
-                if (!document.querySelector('.properties-panel.open')) toggleCustomPanel();
-            }
-            return node;
-        }
-
-        // Eixos X/Y (esticar a árvore)
-        function updateScales() {
-            pushUndoCoalesced('scale');
-            const V = window.MyTreesViz;
-            V.widthScale = parseFloat(valOf('scale-x', 1)) || 1;
-            V.heightScale = parseFloat(valOf('scale-y', 1)) || 1;
-            scheduleRender();
-        }
-
-        function updateLabelConfig() {
-            pushUndoCoalesced('labels');
-            const V = window.MyTreesViz;
-            const c = V.labelsConfig;
-            c.showTaxa = checked('toggle-taxa', c.showTaxa);
-            c.taxaFont = valOf('taxa-font', c.taxaFont);
-            c.taxaColor = valOf('taxa-color', c.taxaColor);
-            c.taxaSize = parseFloat(valOf('taxa-size', c.taxaSize)) || c.taxaSize;
-
-            c.showBootstrap = checked('toggle-bootstrap', c.showBootstrap);
-            c.bootstrapSize = parseFloat(valOf('bootstrap-size', c.bootstrapSize)) || c.bootstrapSize;
-            c.bootstrapColor = valOf('bootstrap-color', c.bootstrapColor);
-            c.bootstrapFont = c.taxaFont;
-
-            c.showBranchLength = checked('toggle-branch-len', c.showBranchLength);
-            c.branchLengthSize = parseFloat(valOf('branch-len-size', c.branchLengthSize)) || c.branchLengthSize;
-            c.branchLengthColor = valOf('branch-len-color', c.branchLengthColor);
-
-            V.alignTipLabels = checked('toggle-align-tips', V.alignTipLabels);
-            V.showGuideLines = checked('toggle-guide-lines', V.showGuideLines);
-            V.italicTaxa = checked('toggle-italic-taxa', V.italicTaxa);
-            V.cleanTaxaNames = checked('toggle-clean-taxa', V.cleanTaxaNames);
-            V.showNodeDots = checked('toggle-node-dots', V.showNodeDots);
-            scheduleRender();
-        }
-
-        // Cor/espessura de todos os ramos e comprimento do tronco da raiz
-        function updateGlobalBranchStyle() {
-            pushUndoCoalesced('branches');
-            const V = window.MyTreesViz;
-            V.defaultBranchColor = valOf('all-branch-color', V.defaultBranchColor);
-            V.defaultBranchWidth = parseFloat(valOf('all-branch-width', V.defaultBranchWidth)) || V.defaultBranchWidth;
-            const stem = parseFloat(valOf('root-stem', V.rootStemLength));
-            V.rootStemLength = isFinite(stem) ? Math.max(0, stem) : V.rootStemLength;
-            scheduleRender();
-        }
-
-        function applyFigTreePresetUI() {
-            if (!window.MyTreesViz.tree) return;
-            pushUndo();
-            window.MyTreesViz.applyFigTreePreset();
-            const ws = byId('canvas-area'); if (ws) ws.style.background = '';
-            syncControlsFromViz();
-        }
-
-        function changeTreeLayout(layoutMode, btn) {
-            if (window.MyTreesViz.tree && window.MyTreesViz.layout !== layoutMode) pushUndo();
-            window.MyTreesViz.layout = layoutMode;
-            syncLayoutButtons();
-            scheduleRender();
-        }
-
-        // Ações sobre o ramo/clado selecionado
-        function triggerRotate() {
-            const node = requireSelection(); if (!node) return;
-            if (node.children.length < 2) { showTreeHint('Selecione um ramo interno (com dois ou mais filhos) para inverter.'); return; }
-            pushUndo();
-            window.MyTreesViz.rotateNode(node);
-            scheduleRender();
-        }
-
-        function triggerCollapse() {
-            const node = requireSelection(); if (!node) return;
-            if (node.children.length === 0) { showTreeHint('Um táxon isolado não pode ser colapsado. Selecione um clado.'); return; }
-            pushUndo();
-            window.MyTreesViz.toggleCollapseClade(node);
-            scheduleRender();
-            refreshSelectionPanel(window.MyTreesViz.selectedNode);
-        }
-
-        function triggerReroot() {
-            const node = requireSelection(); if (!node) return;
-            if (!node.parent) { showTreeHint('Esse já é o ramo da raiz.'); return; }
-            pushUndo();
-            if (window.MyTreesViz.rerootAtNode(node)) {
-                scheduleRender();
-                refreshSelectionPanel(null);
-                updatePostCalculatedStats();
-                showTreeHint('Árvore reenraizada no ramo selecionado.');
-            }
-        }
-
-        function triggerMidpointRoot() {
-            if (!window.MyTreesViz.tree) return;
-            pushUndo();
-            if (window.MyTreesViz.midpointRoot()) {
-                scheduleRender();
-                refreshSelectionPanel(null);
-                updatePostCalculatedStats();
-                showTreeHint('Árvore enraizada pelo ponto médio.');
-            }
-        }
-
-        let _ladderIncreasing = true;
-        function triggerLadderize() {
-            if (!window.MyTreesViz.tree) return;
-            pushUndo();
-            window.MyTreesViz.ladderize(_ladderIncreasing);
-            showTreeHint(_ladderIncreasing ? 'Nós ordenados: clados menores em cima.' : 'Nós ordenados: clados maiores em cima.');
-            _ladderIncreasing = !_ladderIncreasing;
-            scheduleRender();
-        }
-
-        // Estilo do ramo selecionado (aplica na hora, um Desfazer por ajuste)
-        function selectedStyleFromInputs() {
-            return {
-                stroke: valOf('branch-color-input', '#111111'),
-                strokeWidth: parseFloat(valOf('branch-width-input', 1.6)) || 1.6,
-                strokeDasharray: valOf('branch-style-input', 'none')
-            };
-        }
-        function updateSelectedBranchStyle() {
-            const node = window.MyTreesViz.selectedNode;
-            if (!node) { showTreeHint('Clique em um ramo da árvore para selecioná-lo primeiro.'); return; }
-            pushUndoCoalesced('branch-' + node.id);
-            window.MyTreesViz.updateNodeStyle(node.id, selectedStyleFromInputs());
-        }
-
-        function applyStyleToSelectedClade() {
-            const node = requireSelection(); if (!node) return;
-            pushUndo();
-            window.MyTreesViz.applyStyleToClade(node, selectedStyleFromInputs());
-        }
-
-        function updateNodeMarkers() {
-            pushUndoCoalesced('markers');
-            const tm = window.MyTreesViz.tipMarkers;
-            tm.show = checked('toggle-tips', tm.show);
-            tm.shape = valOf('tip-shape', tm.shape);
-            tm.color = valOf('tip-color', tm.color);
-            tm.size = parseFloat(valOf('tip-size', tm.size)) || 3;
-            scheduleRender();
-        }
-
-        function updateScaleBar() {
-            pushUndoCoalesced('scalebar');
-            window.MyTreesViz.showScaleBar = checked('toggle-scalebar', true);
-            scheduleRender();
-        }
-
-        // ─── Painel de seleção (mostra o que está selecionado) ────────────────
-        function refreshSelectionPanel(node) {
-            const V = window.MyTreesViz;
-            const info = byId('selection-info');
-            const rerootBtn = byId('btn-reroot-branch');
-            const collapseBtn = byId('btn-collapse-clade');
-            const rotateBtn = byId('btn-rotate-node');
-            const setEnabled = (b, on) => { if (b) b.disabled = !on; };
-
-            if (!node) {
-                if (info) info.innerHTML = 'Nada selecionado. <span>Clique em um ramo, num nome ou num triângulo.</span>';
-                [rerootBtn, collapseBtn, rotateBtn].forEach(b => setEnabled(b, false));
-                if (collapseBtn) collapseBtn.textContent = 'Colapsar Clado';
-                return;
-            }
-            const leaves = (function count(n) { return n.children.length ? n.children.reduce((s, c) => s + count(c), 0) : 1; })(node);
-            if (info) {
-                if (node.children.length === 0) {
-                    info.innerHTML = 'Táxon: <strong></strong>';
-                    info.querySelector('strong').textContent = (node.name || '').replace(/_/g, ' ');
-                } else {
-                    info.innerHTML = `${node.parent ? 'Clado' : 'Raiz'} com <strong>${leaves} táxons</strong>`;
-                }
-            }
-            setEnabled(rerootBtn, !!node.parent);
-            setEnabled(collapseBtn, node.children.length > 0);
-            setEnabled(rotateBtn, node.children.length > 1);
-            if (collapseBtn) collapseBtn.textContent = V.collapsedNodes.has(node) ? 'Expandir Clado' : 'Colapsar Clado';
-
-            const style = V.getNodeStyle(node);
-            if (byId('branch-color-input')) byId('branch-color-input').value = /^#[0-9a-f]{6}$/i.test(style.stroke) ? style.stroke : '#111111';
-            if (byId('branch-width-input')) byId('branch-width-input').value = style.strokeWidth;
-            if (byId('branch-style-input')) byId('branch-style-input').value = style.strokeDasharray;
-        }
-        window.MyTreesViz.onNodeSelectedCallback = refreshSelectionPanel;
-
-        function closeStylistPanel() {
-            window.MyTreesViz.selectNode(null);
-        }
-
-        // ─── Asynchronous Core calculation pipeline ──────────────────────────
-        // ─── Campo de outgroup: sugestões e conferência dos nomes ─────────────
-        // Os nomes vêm do MESMO leitor de matriz do backend (/api/inspect_matrix),
-        // então a lista mostra exatamente os nomes que a análise vai usar.
-        let _ogTaxa = [];
-        let _ogTimer = null, _ogSeq = 0;
-        const ogEsc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-        function ogNormalize(s) {          // igual a _normalize_taxon_name no backend
-            return String(s || '').normalize('NFKC')
-                .replace(/[   ]/g, ' ').trim()
-                .replace(/^['"‘’“”]+|['"‘’“”]+$/g, '')
-                .replace(/[()\[\]{}]/g, ' ').replace(/_/g, ' ').toLowerCase()
-                .replace(/\s+/g, ' ').trim();
-        }
-        function ogSplit(text) {           // igual a parse_outgroup_list no backend
-            const out = []; let buf = '', quote = null;
-            for (const c of String(text || '')) {
-                if (quote) { if (c === quote) quote = null; else buf += c; }
-                else if ('"“”'.includes(c) || (c === "'" && !buf.trim())) quote = '"“”'.includes(c) ? '"' : "'";
-                else if (',;\n'.includes(c)) { out.push(buf); buf = ''; }
-                else buf += c;
-            }
-            out.push(buf);
-            return out.map(s => s.trim()).filter(Boolean);
-        }
-
-        function refreshOutgroupOptions() {
-            const input = document.getElementById('outgroup-input');
-            const dl = document.getElementById('outgroup-options');
-            if (!input || !dl) return;
-            const val = input.value;
-            const cut = Math.max(val.lastIndexOf(','), val.lastIndexOf(';'));
-            const prefix = cut >= 0 ? val.slice(0, cut + 1).replace(/\s*$/, ' ') : '';
-            const chosen = new Set(ogSplit(prefix).map(ogNormalize));
-            dl.innerHTML = _ogTaxa.filter(t => !chosen.has(ogNormalize(t))).slice(0, 400)
-                .map(t => `<option value="${ogEsc(prefix + t)}"></option>`).join('');
-        }
-
-        function ogSetStatus(html, kind) {
-            const el = document.getElementById('outgroup-status');
-            if (!el) return;
-            el.innerHTML = html || '';
-            el.className = 'outgroup-status' + (kind ? ' ' + kind : '');
-        }
-
-        function scheduleOutgroupCheck() {
-            clearTimeout(_ogTimer);
-            _ogTimer = setTimeout(checkOutgroupNames, 350);
-        }
-
-        async function checkOutgroupNames() {
-            const raw = (document.getElementById('raw-input') || {}).value || '';
-            const og = (document.getElementById('outgroup-input') || {}).value || '';
-            const seq = ++_ogSeq;
-            if (!raw.trim()) { _ogTaxa = []; refreshOutgroupOptions(); ogSetStatus(''); return; }
-            if (!serverActive) {
-                try { _ogTaxa = Object.keys(window.MyTreesEngine.parseAlignmentAuto(raw) || {}); } catch (e) { _ogTaxa = []; }
-                refreshOutgroupOptions();
-                ogSetStatus(og.trim() ? 'Servidor desligado: o outgroup será ignorado e a árvore ficará sem raiz definida.' : '', og.trim() ? 'warn' : '');
-                return;
-            }
-            let res;
-            try {
-                const r = await fetch(`${API_URL}/inspect_matrix`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text: raw, outgroup: og })
-                });
-                res = await r.json();
-            } catch (e) { return; }
-            if (seq !== _ogSeq) return;            // resposta antiga
-            _ogTaxa = res.taxa || [];
-            refreshOutgroupOptions();
-            if (res.error) { ogSetStatus('Erro ao ler os dados: ' + ogEsc(res.error), 'error'); return; }
-            const o = res.outgroup;
-            if (!o) { ogSetStatus(_ogTaxa.length ? `${_ogTaxa.length} táxons nos dados. Comece a digitar para escolher.` : ''); return; }
-            const parts = [];
-            if (o.found.length) parts.push('Reconhecido: ' + o.found.map(n => `<b>${ogEsc(n)}</b>`).join(', '));
-            o.missing.forEach(m => parts.push(`Não encontrado: "${ogEsc(m.name)}"` +
-                (m.suggestion ? ` <button type="button" class="og-fix" data-from="${ogEsc(m.name)}" data-to="${ogEsc(m.suggestion)}">usar "${ogEsc(m.suggestion)}"</button>` : '')));
-            o.ambiguous.forEach(n => parts.push(`Ambíguo: "${ogEsc(n)}" corresponde a mais de um táxon`));
-            ogSetStatus(parts.join('<br>'), (o.missing.length || o.ambiguous.length) ? 'error' : 'ok');
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const og = document.getElementById('outgroup-input');
-            const raw = document.getElementById('raw-input');
-            if (og) og.addEventListener('input', () => { refreshOutgroupOptions(); scheduleOutgroupCheck(); });
-            if (raw) raw.addEventListener('input', scheduleOutgroupCheck);
-            const st = document.getElementById('outgroup-status');
-            if (st) st.addEventListener('click', (e) => {
-                const b = e.target.closest('.og-fix');
-                if (!b || !og) return;
-                const names = ogSplit(og.value).map(n => n === b.dataset.from ? b.dataset.to : n);
-                og.value = names.join(', ');
-                scheduleOutgroupCheck();
-            });
-        });
-
-        function resetApp() {
-            window.location.reload();
-        }
-
-        async function buildPhylogeny() {
-            const rawText = document.getElementById('raw-input').value.trim();
-            if (!rawText) {
-                alert('Carregue dados biológicos alinhados ou uma string Newick antes de prosseguir.');
-                return;
-            }
-
-            const emptyState = document.getElementById('empty-state');
-            if (emptyState) emptyState.style.display = 'none';
-            pushUndo();
-
-            const buildBtn = document.getElementById('build-btn');
-            buildBtn.disabled = true;
-            buildBtn.innerHTML = 'Processando...';
-
-            const inputType = detectInputType(rawText);
-            const method = document.getElementById('reconstruct-method').value;
-            const model = document.getElementById('distance-model').value;
-            const bootstrap = parseInt(document.getElementById('bootstrap-reps').value, 10) || 0;
-
-            try {
-                if (inputType === 'newick') {
-                    // Directly parse Newick tree
-                    let tree;
-                    if (serverActive) {
-                        // Backend can parse/validate if desired, but we can do it locally easily
-                        tree = window.MyTreesEngine.parseNewick(rawText);
-                    } else {
-                        tree = window.MyTreesEngine.parseNewick(rawText);
-                    }
-                    
-                    window.MyTreesViz.initTree(tree);
-                    const svg = document.getElementById('tree-svg');
-                    window.MyTreesViz.render(svg);
-                    onNewTreeLoaded();
-
-                    // Simple Stats update
-                    updateNewickOnlyStats(tree);
-                    buildBtn.disabled = false;
-                    buildBtn.innerHTML = 'Construir Árvore Filogenética';
-                    return;
-                }
-
-                // Call calculation pipeline
-                let responseData;
-                // When computed locally, keep the actual TreeNode so we can render
-                // it directly (no lossy Newick round-trip that would drop metadata).
-                let clientTree = null;
-
-                // A conexão era testada só ao abrir a página: se o servidor estivesse
-                // reiniciando naquele momento, toda análise caía, sem aviso, no motor
-                // simplificado do navegador. Agora testa de novo antes de calcular.
-                if (!serverActive) await checkServerConnection();
-
-                if (serverActive) {
-                    // PIPELINE A: Call Python Flask server backend
-                    const outgroupVal = document.getElementById('outgroup-input') ? document.getElementById('outgroup-input').value.trim() : '';
-                    const parsimonyIntensity = document.getElementById('parsimony-intensity') ? document.getElementById('parsimony-intensity').value : 'exhaustive';
-                    const parsimonyRearrange = document.getElementById('parsimony-rearrange') ? document.getElementById('parsimony-rearrange').value : 'tbr';
-                    const parsimonyReps = document.getElementById('parsimony-reps') ? document.getElementById('parsimony-reps').value : 'auto';
-                    const payload = {
-                        inputType: inputType,
-                        method: method,
-                        model: model,
-                        bootstrap: bootstrap,
-                        outgroup: outgroupVal,
-                        parsimonyIntensity: parsimonyIntensity,
-                        parsimonyRearrange: parsimonyRearrange,
-                        parsimonyReps: parsimonyReps,
-                        gamma: document.getElementById('ml-rate-het') ? document.getElementById('ml-rate-het').value : '0'
-                    };
-                    if (inputType === 'alignment') {
-                        payload.alignmentText = rawText;
-                    } else {
-                        payload.matrixText = rawText;
-                    }
-                    
-                    const response = await fetch(`${API_URL}/build_tree`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    
-                    if (!response.ok) {
-                        const err = await response.json();
-                        throw new Error(err.error || 'Erro interno no cálculo.');
-                    }
-                    responseData = await response.json();
-                    // guarda o outgroup usado, para a IA saber como a árvore foi enraizada
-                    responseData.outgroup = outgroupVal;
-                    
-                } else {
-                    // PIPELINE B: Run purely client-side local JS engine
-                    let parsedData;
-                    let taxa, matrix, stats;
-                    let newick = "";
-                    let treeObj;
-
-                    if (inputType === 'alignment') {
-                        let seqs = window.MyTreesEngine.parseAlignmentAuto(rawText);
-                        
-                        if (!seqs || Object.keys(seqs).length === 0) {
-                            throw new Error('Falha ao analisar alinhamento ou matriz morfológica. Verifique o formato do arquivo.');
-                        }
-                        
-                        const keys = Object.keys(seqs);
-                        const cleanSeqs = {};
-                        for (const k of keys) {
-                            cleanSeqs[k.trim()] = seqs[k].replace(/\s/g, '').toUpperCase();
-                        }
-
-                        if (method === 'FM' || method === 'ME' || method === 'BIONJ' || method === 'MP') {
-                            // A parcimônia do navegador é só uma aproximação (sem TBR/ratchet)
-                            // e pode dar topologias erradas; não mostra resultado enganoso.
-                            throw new Error('O servidor do MyTrees não está respondendo. Este método roda só no servidor: inicie o servidor (python app.py) e recarregue a página. Sem servidor, só NJ, UPGMA e WPGMA funcionam.');
-                        }
-                        showTreeHint('Sem servidor: cálculo feito no navegador.');
-                        if (method === 'ML') {
-                            showTreeHint('Sem servidor: ML simplificada (JC69, sem busca de topologia). Ligue o servidor para a ML completa.');
-                        }
-                        const matrixRes = window.MyTreesEngine.computeDistanceMatrix(cleanSeqs, model);
-                        taxa = matrixRes.taxa;
-                        matrix = matrixRes.matrix;
-                        
-                        // Run builder methods
-                        if (method === 'NJ') {
-                            treeObj = window.MyTreesEngine.neighborJoining(taxa, matrix);
-                        } else if (method === 'UPGMA') {
-                            treeObj = window.MyTreesEngine.upgma(taxa, matrix, false);
-                        } else if (method === 'WPGMA') {
-                            treeObj = window.MyTreesEngine.upgma(taxa, matrix, true);
-                        } else if (method === 'MP') {
-                            treeObj = window.MyTreesEngine.maximumParsimony(cleanSeqs);
-                        } else if (method === 'ML') {
-                            treeObj = window.MyTreesEngine.maximumLikelihood(cleanSeqs, model);
-                        }
-                        
-                        newick = treeObj.toNewick() + ";";
-                        stats = window.MyTreesEngine.treeStats(treeObj);
-                        
-                        // Add matrix stats
-                        stats = { ...stats, ...matrixRes.stats };
-                        // Add base frequencies
-                        const counts = { 'A': 0, 'C': 0, 'G': 0, 'T': 0 };
-                        let tot = 0;
-                        for (const s of Object.values(cleanSeqs)) {
-                            for (let idx = 0; idx < s.length; idx++) {
-                                const c = s[idx].toUpperCase();
-                                if (c in counts) { counts[c]++; tot++; }
-                            }
-                        }
-                        if (tot > 0) {
-                            stats.base_frequencies = {
-                                'A': counts['A'] / tot,
-                                'C': counts['C'] / tot,
-                                'G': counts['G'] / tot,
-                                'T': counts['T'] / tot
-                            };
-                        }
-                        if (treeObj.metadata.log_likelihood !== undefined) {
-                            stats.log_likelihood = treeObj.metadata.log_likelihood;
-                        }
-                        if (treeObj.metadata.parsimony_score !== undefined) {
-                            stats.parsimony_score = treeObj.metadata.parsimony_score;
-                        }
-
-                    } else if (inputType === 'matrix') {
-                        const parsedMat = window.MyTreesEngine.parsePHYLIPMatrix(rawText);
-                        taxa = parsedMat.taxa;
-                        matrix = parsedMat.matrix;
-                        
-                        if (!taxa || taxa.length === 0) {
-                            throw new Error('Matriz PHYLIP vazia ou incorreta.');
-                        }
-                        
-                        let selectMethod = method;
-                        if (method === 'MP' || method === 'ML' || method === 'FM' || method === 'ME' || method === 'BIONJ') {
-                            selectMethod = 'NJ'; // fallback (MP/ML pedem caracteres; FM/ME/BIONJ, o servidor)
-                        }
-                        
-                        if (selectMethod === 'NJ') {
-                            treeObj = window.MyTreesEngine.neighborJoining(taxa, matrix);
-                        } else if (selectMethod === 'UPGMA') {
-                            treeObj = window.MyTreesEngine.upgma(taxa, matrix, false);
-                        } else if (selectMethod === 'WPGMA') {
-                            treeObj = window.MyTreesEngine.upgma(taxa, matrix, true);
-                        }
-                        
-                        newick = treeObj.toNewick() + ";";
-                        stats = window.MyTreesEngine.treeStats(treeObj);
-                        stats = { ...stats, ...window.MyTreesEngine.analyzeMatrixStats(taxa, matrix) };
-                    }
-                    
-                    responseData = {
-                        newick: newick,
-                        taxa: taxa,
-                        matrix: matrix,
-                        stats: stats,
-                        method: method,
-                        model: model
-                    };
-                    clientTree = treeObj || null;
-                }
-
-                // Render tree in SVG.
-                // Prefer the structured tree (preserves metadata such as bootstrap
-                // support); fall back to parsing Newick only if it is unavailable.
-                let tree;
-                if (clientTree) {
-                    tree = clientTree;
-                } else if (responseData.tree) {
-                    tree = window.MyTreesEngine.dictToTreeNode(responseData.tree);
-                } else {
-                    tree = window.MyTreesEngine.parseNewick(responseData.newick);
-                }
-                window.MyTreesViz.initTree(tree);
-                const svg = document.getElementById('tree-svg');
-                window.MyTreesViz.render(svg);
-                onNewTreeLoaded();
-
-                // Update UI panels, Heatmaps and stats cards
-                updateUIElementsWithResults(responseData);
-
-            } catch (err) {
-                alert(`Erro de Processamento: ${err.message}`);
-                console.error(err);
-            } finally {
-                buildBtn.disabled = false;
-                buildBtn.innerHTML = `
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V14"/><path d="M12 14L7 8"/><path d="M12 14L17 8"/><path d="M7 8L5 5"/><path d="M7 8L9 5"/><path d="M17 8L15 5"/><path d="M17 8L19 5"/></svg>
-                    Construir Árvore
-                `;
-            }
-        }
-
-        // Fill HTML panels and display colored Heatmaps
-        let lastBuildData = null;
-        function updateUIElementsWithResults(data) {
-            window.currentStats = data.stats;
-            lastBuildData = data;
-            if (data.stats && data.stats.outgroup_warning && typeof showTreeHint === 'function') {
-                showTreeHint(data.stats.outgroup_warning);
-            }
-            // Newick text
-            document.getElementById('output-newick-text').value = data.newick;
-            
-            // Statistics Card parameters
-            document.getElementById('stat-taxa-count').textContent = data.stats.n_taxa || '-';
-            document.getElementById('stat-total-bl').textContent = data.stats.total_branch_length !== undefined ? data.stats.total_branch_length.toFixed(4) : '-';
-            document.getElementById('stat-tree-depth').textContent = data.stats.tree_depth || '-';
-            document.getElementById('stat-run-method').textContent = data.method;
-            document.getElementById('stat-mean-dist').textContent = data.stats.mean_distance !== undefined ? data.stats.mean_distance.toFixed(4) : '-';
-            document.getElementById('stat-triangle-violations').textContent = data.stats.triangle_violations !== undefined ? data.stats.triangle_violations : '0';
-
-            // Show/Hide optimization score cards
-            const divParsimony = document.getElementById('div-parsimony');
-            const divConsistency = document.getElementById('div-consistency');
-            const divRetention = document.getElementById('div-retention');
-            const divLikelihood = document.getElementById('div-likelihood');
-            const evalCard = document.getElementById('card-eval-scores');
-            
-            let msgSpan = document.getElementById('eval-unavailable-msg');
-            if (msgSpan) msgSpan.remove();
-
-            if (data.stats.parsimony_score !== undefined) {
-                divParsimony.style.display = '';
-                let pTxt = String(data.stats.parsimony_score);
-                if (data.stats.mp_best_hits && data.stats.mp_replicates) {
-                    pTxt += ` (encontrada em ${data.stats.mp_best_hits} de ${data.stats.mp_replicates} réplicas)`;
-                }
-                if (data.stats.mp_n_trees > 1) {
-                    pTxt += `; consenso estrito de ${data.stats.mp_n_trees} árvores igualmente parcimoniosas`;
-                }
-                document.getElementById('stat-parsimony-score').textContent = pTxt;
-                
-                if (data.stats.consistency_index !== undefined) {
-                    if (divConsistency) divConsistency.style.display = '';
-                    document.getElementById('stat-ci-score').textContent = data.stats.consistency_index;
-                } else if (divConsistency) divConsistency.style.display = 'none';
-                
-                if (data.stats.retention_index !== undefined) {
-                    if (divRetention) divRetention.style.display = '';
-                    document.getElementById('stat-ri-score').textContent = data.stats.retention_index;
-                } else if (divRetention) divRetention.style.display = 'none';
-            } else {
-                divParsimony.style.display = 'none';
-                if (divConsistency) divConsistency.style.display = 'none';
-                if (divRetention) divRetention.style.display = 'none';
-            }
-
-            if (data.stats.log_likelihood !== undefined) {
-                divLikelihood.style.display = '';
-                document.getElementById('stat-likelihood-score').textContent = data.stats.log_likelihood.toFixed(2);
-            } else {
-                divLikelihood.style.display = 'none';
-            }
-
-            // Índices extras (PAUP*/TNT), modelo da ML, AIC/BIC e ajuste FM/ME
-            const st = data.stats;
-            const showRow = (rowId, valId, value) => {
-                const row = document.getElementById(rowId);
-                if (!row) return;
-                const ok = value !== undefined && value !== null && value !== '';
-                row.style.display = ok ? '' : 'none';
-                if (ok) document.getElementById(valId).textContent = value;
-            };
-            if (st.retention_index === null && divRetention && st.parsimony_score !== undefined) {
-                divRetention.style.display = '';
-                document.getElementById('stat-ri-score').textContent = 'indefinido (nenhum caractere informativo)';
-            }
-            showRow('div-rc', 'stat-rc-score', st.rescaled_consistency_index);
-            showRow('div-hi', 'stat-hi-score', st.homoplasy_index);
-            showRow('div-ci-inf', 'stat-ci-inf-score', st.ci_excluding_uninformative !== undefined && st.ci_excluding_uninformative !== null
-                ? `${st.ci_excluding_uninformative} (${st.informative_characters} de ${st.n_characters} caracteres informativos)` : undefined);
-            let modelTxt;
-            if (st.ml_model) {
-                const p = st.ml_params || {};
-                const parts = [];
-                if (p.kappa !== undefined) parts.push(`κ = ${p.kappa}`);
-                if (p.kappa1 !== undefined) parts.push(`κ₁ (A↔G) = ${p.kappa1}`, `κ₂ (C↔T) = ${p.kappa2}`);
-                if (p.AC !== undefined) parts.push(`taxas AC ${p.AC}, AG ${p.AG}, AT ${p.AT}, CG ${p.CG}, CT ${p.CT}, GT 1`);
-                if (p.alpha !== undefined) parts.push(`α = ${p.alpha}`);
-                modelTxt = st.ml_model + (parts.length ? ` (${parts.join('; ')})` : '');
-            }
-            showRow('div-ml-model', 'stat-ml-model', modelTxt);
-            showRow('div-ic', 'stat-ic-score', st.aic !== undefined
-                ? `${st.aic.toFixed(2)} / ${st.aicc !== undefined ? st.aicc.toFixed(2) : '–'} / ${st.bic.toFixed(2)} (k = ${st.ml_n_params})` : undefined);
-            let fitTxt;
-            if (st.fm_apsd !== undefined) fitTxt = `SQ ponderada ${st.fm_sum_of_squares}; desvio padrão médio (APSD) ${st.fm_apsd}%`;
-            else if (st.me_tree_length !== undefined) fitTxt = `comprimento balanceado (BME) ${st.me_tree_length}`;
-            showRow('div-dist-fit', 'stat-dist-fit', fitTxt);
-            const notes = [st.ml_note, st.fm_note].filter(Boolean);
-            if (notes.length && typeof showTreeHint === 'function') showTreeHint(notes.join(' '));
-            const supTitle = document.getElementById('support-card-title');
-            if (supTitle) supTitle.textContent = st.support_type === 'SH-aLRT'
-                ? `Suporte dos Ramos (SH-aLRT, ${st.sh_alrt_reps} réplicas)` : 'Suporte dos Ramos (Bootstrap)';
-
-            if (evalCard) {
-                evalCard.style.display = '';
-                if (data.stats.parsimony_score === undefined && data.stats.log_likelihood === undefined) {
-                    const body = evalCard.querySelector('.stat-card-body');
-                    if (body) {
-                        body.insertAdjacentHTML('beforeend', '<span id="eval-unavailable-msg" style="color: var(--text-muted); font-size: 11px; font-style: italic; display: block; margin-top: 5px;">Métricas indisponíveis. O cálculo requer as sequências de DNA originais, e não Matrizes de Distância.</span>');
-                    }
-                }
-            }
-
-            // Fill Nucleotides Base frequencies
-            const freqContainer = document.getElementById('base-freq-visualizer');
-            freqContainer.innerHTML = '';
-            
-            if (data.stats.base_frequencies) {
-                const freqs = data.stats.base_frequencies;
-                for (const base of ['A', 'C', 'G', 'T']) {
-                    const val = freqs[base] || 0.0;
-                    const pct = (val * 100).toFixed(1) + '%';
-
-                    const row = document.createElement('div');
-                    row.className = `base-freq-row base-${base}`;
-                    row.innerHTML = `
-                        <span class="base-letter">${base}</span>
-                        <div class="base-freq-bar-outer">
-                            <div class="base-freq-bar-inner" style="width: ${val * 100}%;"></div>
-                        </div>
-                        <span class="base-pct">${pct}</span>
-                    `;
-                    freqContainer.appendChild(row);
-                }
-            } else {
-                freqContainer.innerHTML = '<span style="color: var(--text-muted); font-size: 11px;">Não aplicável a matrizes de distância precomputadas.</span>';
-            }
-
-            // Draw colored Heatmap
-            renderDistanceHeatmap(data.taxa, data.matrix);
-            renderBranchSupport();
-        }
-
-        function renderBranchSupport() {
-            const box = document.getElementById('support-list');
-            if (!box) return;
-            const tree = window.MyTreesViz.tree;
-            const rows = [];
-
-            const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-            // Collects the leaf (táxon) names contained in a clade, in tree order.
-            function cladeTaxa(node) {
-                const names = [];
-                (function c(x) {
-                    if (!x.children || !x.children.length) {
-                        if (x.name) names.push(x.name);
-                    } else {
-                        x.children.forEach(c);
-                    }
-                })(node);
-                return names;
-            }
-
-            if (tree) {
-                (function walk(n) {
-                    if (n.children && n.children.length) {
-                        let sup = n.metadata && (n.metadata.support !== undefined && n.metadata.support !== null
-                            ? n.metadata.support
-                            : (n.metadata.bootstrap !== undefined ? n.metadata.bootstrap : undefined));
-                        // Newick: suporte escrito como rótulo do nó interno, ex. ")95:0.02"
-                        if ((sup === undefined || sup === null) && n.name && isFinite(Number(n.name))) sup = Number(n.name);
-                        if (sup !== undefined && sup !== null && n.parent) {
-                            rows.push({ taxa: cladeTaxa(n), sup: Math.round(Number(sup)), raw: Number(sup) });
-                        }
-                        n.children.forEach(walk);
-                    }
-                })(tree);
-            }
-            if (!rows.length) {
-                box.innerHTML = '<span class="muted-note">Rode a análise com bootstrap para ver o suporte de cada clado.</span>';
-                return;
-            }
-            // Suporte em fração (0–1) vira porcentagem
-            if (rows.every(r => r.raw <= 1) && rows.some(r => r.raw > 0 && r.raw < 1)) rows.forEach(r => { r.sup = Math.round(r.raw * 100); });
-            rows.sort((a, b) => b.sup - a.sup);
-            // Name each supported branch by the actual táxons it groups (the full
-            // membership is kept in the tooltip when the clade is large).
-            const MAX = 3;
-            box.innerHTML = rows.map(r => {
-                const full = r.taxa.join(', ');
-                let label;
-                if (r.taxa.length <= MAX) {
-                    label = r.taxa.map(esc).join(' + ');
-                } else {
-                    label = r.taxa.slice(0, MAX).map(esc).join(', ') + ' +' + (r.taxa.length - MAX) + ' táxons';
-                }
-                return '<div class="support-row"><span class="support-clade" title="' + esc(full) + '">' +
-                    '<b>(' + r.taxa.length + ')</b> ' + label + '</span>' +
-                    '<div class="support-bar"><div style="width:' + Math.min(100, Math.max(0, r.sup)) + '%"></div></div>' +
-                    '<span class="support-val">' + r.sup + '%</span></div>';
-            }).join('');
-        }
-
-        let chatMessages = [];
-        
-        // Listen for Ctrl+Enter on chat input
-        document.addEventListener('DOMContentLoaded', () => {
-            const input = document.getElementById('chat-input-text');
-            if(input) {
-                // a caixa cresce com o texto (até o limite do CSS)
-                input.addEventListener('input', () => {
-                    input.style.height = 'auto';
-                    input.style.height = input.scrollHeight + 'px';
-                });
-                input.addEventListener('keydown', (e) => {
-                    if (e.ctrlKey && e.key === 'Enter') {
-                        e.preventDefault();
-                        sendChatMessage();
-                    }
-                });
-            }
-        });
-
-        function appendChatBubble(role, content) {
-            const history = document.getElementById('chat-history');
-            if (!history) return;
-            const bubble = document.createElement('div');
-            bubble.className = 'chat-bubble ' + role;
-            
-            if (role === 'ai') {
-                const topBar = document.createElement('div');
-                topBar.style.display = 'flex';
-                topBar.style.justifyContent = 'flex-end';
-                topBar.style.marginBottom = '4px';
-                topBar.style.position = 'relative';
-                
-                const copyBtn = document.createElement('button');
-                copyBtn.title = 'copiar';
-                copyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
-                copyBtn.style.background = 'transparent';
-                copyBtn.style.border = 'none';
-                copyBtn.style.color = 'var(--text-muted)';
-                copyBtn.style.cursor = 'pointer';
-                copyBtn.style.padding = '4px';
-                
-                copyBtn.onmouseenter = () => copyBtn.style.color = 'var(--text-primary)';
-                copyBtn.onmouseleave = () => copyBtn.style.color = 'var(--text-muted)';
-                
-                copyBtn.onclick = function() {
-                    const doCopyAnim = () => {
-                        const originalHtml = copyBtn.innerHTML;
-                        copyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b9e9e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-                        setTimeout(() => copyBtn.innerHTML = originalHtml, 2000);
-                        
-                        const floatMsg = document.createElement('span');
-                        floatMsg.textContent = 'Copiado!';
-                        floatMsg.style.position = 'absolute';
-                        floatMsg.style.right = '30px'; 
-                        floatMsg.style.top = '2px'; 
-                        floatMsg.style.fontSize = '12px';
-                        floatMsg.style.color = '#2b9e9e';
-                        floatMsg.style.fontWeight = 'bold';
-                        floatMsg.style.pointerEvents = 'none';
-                        floatMsg.style.zIndex = '9999';
-                        floatMsg.style.transition = 'all 1.2s ease-out';
-                        floatMsg.style.opacity = '1';
-                        floatMsg.style.transform = 'translateY(0)';
-                        
-                        topBar.appendChild(floatMsg);
-                        
-                        // Force reflow
-                        void floatMsg.offsetWidth;
-                        
-                        requestAnimationFrame(() => {
-                            requestAnimationFrame(() => {
-                                floatMsg.style.opacity = '0';
-                                floatMsg.style.transform = 'translateY(-20px)';
-                            });
-                        });
-                        
-                        setTimeout(() => {
-                            if (floatMsg.parentNode) floatMsg.parentNode.removeChild(floatMsg);
-                        }, 1200);
-                    };
-
-                    const fallbackCopy = () => {
-                        try {
-                            const textArea = document.createElement("textarea");
-                            textArea.value = content;
-                            textArea.style.position = "fixed";
-                            textArea.style.left = "-999999px";
-                            textArea.style.top = "-999999px";
-                            document.body.appendChild(textArea);
-                            textArea.focus();
-                            textArea.select();
-                            document.execCommand('copy');
-                            textArea.remove();
-                        } catch (e) {
-                            console.error('Erro na copia', e);
-                        }
-                    };
-
-                    if (navigator.clipboard && window.isSecureContext) {
-                        navigator.clipboard.writeText(content).then(doCopyAnim).catch(() => {
-                            fallbackCopy();
-                            doCopyAnim();
-                        });
-                    } else {
-                        fallbackCopy();
-                        doCopyAnim();
-                    }
-                };
-                
-                const downloadBtn = document.createElement('button');
-                downloadBtn.title = 'Baixar em .txt';
-                downloadBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-                downloadBtn.style.background = 'transparent';
-                downloadBtn.style.border = 'none';
-                downloadBtn.style.color = 'var(--text-muted)';
-                downloadBtn.style.cursor = 'pointer';
-                downloadBtn.style.padding = '4px';
-                downloadBtn.style.marginLeft = '4px';
-                
-                downloadBtn.onmouseenter = () => downloadBtn.style.color = 'var(--text-primary)';
-                downloadBtn.onmouseleave = () => downloadBtn.style.color = 'var(--text-muted)';
-                
-                downloadBtn.onclick = function() {
-                    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'laudo_ia_mytrees.txt';
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    
-                    const originalHtml = downloadBtn.innerHTML;
-                    downloadBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b9e9e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-                    setTimeout(() => downloadBtn.innerHTML = originalHtml, 2000);
-                };
-                
-                topBar.appendChild(downloadBtn);
-                topBar.appendChild(copyBtn);
-                
-                const contentDiv = document.createElement('div');
-                // Parse markdown
-                contentDiv.innerHTML = window.marked ? window.marked.parse(content) : content;
-                
-                bubble.appendChild(topBar);
-                bubble.appendChild(contentDiv);
-            } else {
-                bubble.textContent = content;
-            }
-            
-            history.appendChild(bubble);
-            history.scrollTop = history.scrollHeight;
-        }
-
-        async function sendChatMessage() {
-            const input = document.getElementById('chat-input-text');
-            const text = input ? input.value.trim() : '';
-            if (!text) return;
-            
-            input.value = '';
-            input.style.height = '';   // volta ao tamanho inicial
-            appendChatBubble('user', text);
-            chatMessages.push({ role: 'user', content: text });
-            
-            await callAIAPI();
-        }
-
-        // ─── Literatura (OpenAlex, com Europe PMC de reserva no servidor) ─────
-        // Títulos e resumos vêm de bases externas: tudo é escapado antes de ir
-        // para a página (antes entrava como HTML puro).
-        function litText(s) {
-            const t = document.createElement('textarea');
-            t.innerHTML = String(s == null ? '' : s);           // decodifica &amp; etc.
-            return t.value.replace(/<[^>]+>/g, '');            // remove tags como <i>
-        }
-        function litEsc(s) {
-            return litText(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
-        function litUrl(u) {
-            return /^https?:\/\//i.test(u || '') ? litEsc(u) : '';
-        }
-        function renderPaperCards(container, papers, emptyMsg) {
-            if (!container) return;
-            if (!papers || !papers.length) {
-                container.innerHTML = `<div class="lit-empty">${litEsc(emptyMsg)}</div>`;
-                return;
-            }
-            container.innerHTML = papers.map(p => {
-                const link = litUrl(p.link);
-                const oa = litUrl(p.open_access_url);
-                let abstract = litText(p.abstract);
-                if (abstract.length > 420) abstract = abstract.slice(0, 420).replace(/\s+\S*$/, '') + '…';
-                const meta = [p.journal ? litEsc(p.journal) : '', p.year ? litEsc(p.year) : ''].filter(Boolean).join(', ');
-                const cites = Number(p.citations) > 0 ? `${Number(p.citations)} citações` : '';
-                const title = link
-                    ? `<a class="lit-title" href="${link}" target="_blank" rel="noopener noreferrer">${litEsc(p.title)}</a>`
-                    : `<span class="lit-title">${litEsc(p.title)}</span>`;
-                return `<div class="lit-card">
-                    ${title}
-                    <div class="lit-authors">${litEsc(p.authors)}</div>
-                    ${meta || cites ? `<div class="lit-meta">${meta}${meta && cites ? ' · ' : ''}${cites}</div>` : ''}
-                    <p class="lit-abstract">${litEsc(abstract)}</p>
-                    <div class="lit-links">
-                        ${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">Ver artigo</a>` : ''}
-                        ${oa && oa !== link ? `<a href="${oa}" target="_blank" rel="noopener noreferrer">Texto completo (acesso aberto)</a>` : ''}
-                        <span class="lit-source">${litEsc(p.source || '')}</span>
-                    </div>
-                </div>`;
-            }).join('');
-        }
-
-        // Lupa da Bibliografia: abre/fecha a caixa de pesquisa
-        function toggleLitSearch(force) {
-            const box = document.getElementById('lit-search');
-            const btn = document.getElementById('lit-search-btn');
-            if (!box) return;
-            const open = typeof force === 'boolean' ? force : box.hidden;
-            box.hidden = !open;
-            if (btn) { btn.classList.toggle('active', open); btn.setAttribute('aria-expanded', String(open)); }
-            if (open) document.getElementById('pubmed-search-input').focus();
-            else if (btn) btn.focus();
-        }
-
-        // ─── Filtro de período (anos) da busca manual ────────────────────────
-        // Como nos buscadores de artigos: "Qualquer data", "Desde AAAA",
-        // "Últimos N anos" ou um período específico (De / Até).
-        const LIT_THIS_YEAR = new Date().getFullYear();
-        const LIT_MIN_YEAR = 1500;
-        const LIT_FILTER = { from: null, to: null };   // período da última busca
-        let _litLastQuery = '';
-
-        const LIT_PRESETS = [
-            { id: 'any',    label: 'Qualquer data', from: null },
-            { id: 'y1',     label: `Desde ${LIT_THIS_YEAR}`, from: LIT_THIS_YEAR },
-            { id: 'y5',     label: `Últimos 5 anos`, from: LIT_THIS_YEAR - 4 },
-            { id: 'y10',    label: `Últimos 10 anos`, from: LIT_THIS_YEAR - 9 },
-            { id: 'y20',    label: `Últimos 20 anos`, from: LIT_THIS_YEAR - 19 },
-            { id: 'custom', label: 'Período específico…' }
-        ];
-
-        // Lê o período escolhido na caixa de busca. Devolve null se for inválido.
-        function readLitPeriod() {
-            const msg = document.getElementById('lit-range-msg');
-            const sel = document.getElementById('lit-period-select');
-            msg.textContent = '';
-            const preset = LIT_PRESETS.find(p => p.id === (sel ? sel.value : 'any')) || LIT_PRESETS[0];
-            if (preset.id !== 'custom') return { from: preset.from, to: null };
-
-            const fRaw = document.getElementById('lit-year-from').value.trim();
-            const tRaw = document.getElementById('lit-year-to').value.trim();
-            let from = fRaw ? parseInt(fRaw, 10) : null;
-            let to = tRaw ? parseInt(tRaw, 10) : null;
-            const bad = y => y !== null && (!Number.isInteger(y) || y < LIT_MIN_YEAR || y > LIT_THIS_YEAR + 1);
-            if (bad(from) || bad(to)) { msg.textContent = `Use anos entre ${LIT_MIN_YEAR} e ${LIT_THIS_YEAR}.`; return null; }
-            if (from === null && to === null) { msg.textContent = 'Preencha pelo menos um dos anos.'; return null; }
-            if (from !== null && to !== null && from > to) {
-                [from, to] = [to, from];
-                document.getElementById('lit-year-from').value = from;
-                document.getElementById('lit-year-to').value = to;
-            }
-            return { from, to };
-        }
-
-        function litYearParams() {
-            const p = {};
-            if (LIT_FILTER.from) p.year_from = LIT_FILTER.from;
-            if (LIT_FILTER.to) p.year_to = LIT_FILTER.to;
-            return p;
-        }
-
-        // Garantia extra no navegador: descarta artigos fora do período
-        function litFilterByYear(papers) {
-            if (!Array.isArray(papers) || (!LIT_FILTER.from && !LIT_FILTER.to)) return papers;
-            return papers.filter(p => {
-                const y = parseInt(p.year, 10);
-                if (!y) return true;   // sem ano informado: mantém
-                return (!LIT_FILTER.from || y >= LIT_FILTER.from) && (!LIT_FILTER.to || y <= LIT_FILTER.to);
-            });
-        }
-
-        function litFilterSummary() {
-            const { from, to } = LIT_FILTER;
-            if (from && to) return from === to ? `em ${from}` : `entre ${from} e ${to}`;
-            if (from) return `desde ${from}`;
-            if (to) return `até ${to}`;
-            return '';
-        }
-
-        function onLitPeriodChange() {
-            const custom = document.getElementById('lit-period-select').value === 'custom';
-            document.getElementById('lit-range').hidden = !custom;
-            document.getElementById('lit-range-msg').textContent = '';
-            if (custom) { document.getElementById('lit-year-from').focus(); return; }
-            // presets: se já houve busca, refaz com o novo período
-            if (_litLastQuery) executePubMedSearch();
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const sel = document.getElementById('lit-period-select');
-            if (sel) sel.innerHTML = LIT_PRESETS.map(p => `<option value="${p.id}">${litEsc(p.label)}</option>`).join('');
-        });
-        async function executePubMedSearch() {
-            const input = document.getElementById('pubmed-search-input');
-            const limitSelect = document.getElementById('pubmed-limit-select');
-            const resultsDiv = document.getElementById('pubmed-results');
-            const loading = document.getElementById('pubmed-loading');
-
-            const text = input ? input.value.trim() : '';
-            if (!text) {
-                resultsDiv.innerHTML = '<div class="lit-empty">Digite um ou mais termos para buscar.</div>';
-                return;
-            }
-            const limit = limitSelect ? parseInt(limitSelect.value, 10) : 10;
-            const period = readLitPeriod();
-            if (!period) return;   // período específico inválido: a mensagem já aparece na caixa
-            LIT_FILTER.from = period.from;
-            LIT_FILTER.to = period.to;
-            _litLastQuery = text;
-
-            loading.style.display = 'block';
-            resultsDiv.innerHTML = '';
-            try {
-                const response = await fetch('/api/search_literature', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: text, limit, ...litYearParams() })
-                });
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.error || 'Erro ao consultar as bases de artigos.');
-                const when = litFilterSummary();
-                renderPaperCards(resultsDiv, litFilterByYear(data.papers), when
-                    ? `Nenhum artigo encontrado para "${text}" publicado ${when}. Tente ampliar o período ou usar termos mais gerais.`
-                    : `Nenhum artigo encontrado para "${text}". Tente termos mais gerais ou em inglês.`);
-            } catch (err) {
-                resultsDiv.innerHTML = `<div class="lit-empty lit-error">${litEsc(err.message)}</div>`;
-            } finally {
-                loading.style.display = 'none';
-            }
-        }
-
-        async function askGeminiInterpretation(isInitial = false) {
-            if (!window.MyTreesViz || !window.MyTreesViz.tree) {
-                alert('Por favor, construa uma árvore ou calcule uma matriz primeiro.');
-                return;
-            }
-            if (isInitial) {
-                appendChatBubble('user', "Faça uma análise aprofundada da árvore gerada e interprete as relações biológicas.");
-                chatMessages.push({ role: 'user', content: "Faça uma análise aprofundada da árvore gerada e interprete as relações biológicas." });
-            }
-            await callAIAPI();
-        }
-
-        async function callAIAPI() {
-            const btnAsk = document.getElementById('btn-ask-ia');
-            const btnSend = document.getElementById('btn-send-chat');
-            const loading = document.getElementById('gemini-loading');
-            const pubmedLoading = document.getElementById('pubmed-loading');
-            
-            if (btnAsk) btnAsk.disabled = true;
-            if (btnSend) btnSend.disabled = true;
-            if (loading) loading.style.display = 'block';
-            if (pubmedLoading) pubmedLoading.style.display = 'block';
-
-            try {
-                const response = await fetch('/api/ai_interpret', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        stats: currentStats || {},
-                        newick: (window.MyTreesViz && window.MyTreesViz.tree) ? window.MyTreesViz.tree.toNewick() + ';' : null,
-                        matrix: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.matrix : null,
-                        taxa: (typeof currentMatrix !== 'undefined' && currentMatrix) ? currentMatrix.taxa : null,
-                        // sem isto a IA recebia "árvore não enraizada" mesmo com outgroup
-                        outgroup: (lastBuildData && lastBuildData.outgroup) ? lastBuildData.outgroup : '',
-                        treeTaxa: (lastBuildData && lastBuildData.taxa) ? lastBuildData.taxa : null,
-                        method: lastBuildData ? lastBuildData.method : null,
-                        messages: chatMessages.slice(-4)
-                    })
-                });
-
-                const data = await response.json();
-                
-                if (!response.ok) {
-                    throw new Error(data.error || 'Erro desconhecido ao processar IA');
-                }
-                
-                const aiText = data.result;
-                appendChatBubble('ai', aiText);
-                chatMessages.push({ role: 'assistant', content: aiText });
-                
-                // Inject recommended papers into the sidebar
-                renderPaperCards(document.getElementById('pubmed-results'), data.papers,
-                    'Nenhum artigo encontrado automaticamente para estes táxons. Tente buscar pela lupa, ao lado de Bibliografia Sugerida.');
-
-            } catch (err) {
-                appendChatBubble('ai', "Erro: " + err.message);
-                console.error("Erro da IA:", err);
-            } finally {
-                if (btnAsk) btnAsk.disabled = false;
-                if (btnSend) btnSend.disabled = false;
-                if (loading) loading.style.display = 'none';
-                if (pubmedLoading) pubmedLoading.style.display = 'none';
-            }
-        }
-
-        // ═══ Aba Matriz ═══════════════════════════════════════════════════════
-        // O estado fica em MX (não no HTML da tabela): editar, desfazer, exportar
-        // e gerar a árvore partem sempre dos mesmos dados.
-        let currentMatrix = null;   // { taxa, matrix } da última matriz de distâncias (usado pela IA)
-        const MX = {
-            kind: null,            // 'distance' | 'character'
-            taxa: [],
-            dist: null,            // number[][]
-            chars: null,           // string[][] (um caractere por célula)
-            dataType: 'standard',  // 'dna' | 'standard'
-            model: null,
-            source: '',
-            editing: false,
-            sel: { row: -1, col: -1 },
-            undo: [],
-            maxCols: 0             // colunas exibidas (matrizes de caracteres muito grandes)
-        };
-        let _mxKindChoice = 'distance';
-        const MX_MAX_CELLS = 60000;
-        const MODEL_NAMES = { none: 'Hamming', 'p-distance': 'p-distância', JC69: 'JC69', K2P: 'K2P', F84: 'F84', TN93: 'TN93', LogDet: 'LogDet' };
-        const mxEsc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-        const mxSafeName = (t) => String(t).trim().replace(/\s+/g, '_').replace(/[(),:;\[\]']/g, '_') || 'taxon';
-
-        function matrizMsg(t, kind) {
-            const e = byId('matriz-msg');
-            if (!e) return;
-            e.textContent = t;
-            e.className = 'mx-status' + (kind ? ' ' + kind : '');
-        }
-
-        function setMatrixKind(kind) {
-            _mxKindChoice = kind;
-            document.querySelectorAll('.mx-segmented button').forEach(b => {
-                const on = b.dataset.kind === kind;
-                b.classList.toggle('active', on);
-                b.setAttribute('aria-checked', on ? 'true' : 'false');
-            });
-            const g = byId('matriz-model-group');
-            if (g) g.hidden = (kind !== 'distance');
-        }
-
-        function parseMatrizSeqs(text) {
-            const seqs = window.MyTreesEngine.parseAlignmentAuto(text);
-            const clean = {};
-            Object.keys(seqs || {}).forEach(k => {
-                if (k.trim()) clean[k.trim()] = String(seqs[k] || '').replace(/\s/g, '').toUpperCase();
-            });
-            return clean;
-        }
-
-        // ─── Gerar ────────────────────────────────────────────────────────────
-        function computeMatrixView(mode) {
-            const kind = mode || _mxKindChoice;
-            const text = (byId('matriz-input').value || '').trim();
-            if (!text) { matrizMsg('Cole ou carregue dados primeiro.', 'warn'); return; }
-            const type = detectInputType(text);
-            try {
-                if (type === 'newick') { matrizMsg('Isso parece uma árvore Newick. Para gerar matrizes, use sequências ou uma matriz.', 'warn'); return; }
-                if (kind === 'character') {
-                    if (type === 'matrix') { matrizMsg('Uma matriz de distâncias não tem caracteres. Use sequências (FASTA/PHYLIP/NEXUS).', 'warn'); return; }
-                    const seqs = parseMatrizSeqs(text);
-                    const taxa = Object.keys(seqs);
-                    if (taxa.length < 2) throw new Error('são necessários pelo menos 2 táxons.');
-                    const lens = taxa.map(t => seqs[t].length);
-                    const len = Math.max(...lens);
-                    const ragged = lens.some(l => l !== len);
-                    mxSetCharacters(taxa, taxa.map(t => seqs[t].padEnd(len, '-').split('')), 'dados colados');
-                    matrizMsg(ragged
-                        ? 'Atenção: as sequências tinham tamanhos diferentes e foram completadas com "-" no final. Confira se estão alinhadas.'
-                        : `Matriz de caracteres gerada: ${taxa.length} táxons × ${len} caracteres.`, ragged ? 'warn' : 'ok');
-                    return;
-                }
-                if (type === 'matrix') {
-                    const m = window.MyTreesEngine.parsePHYLIPMatrix(text);
-                    if (!m.taxa || m.taxa.length < 2) throw new Error('nenhum táxon encontrado na matriz.');
-                    const problems = mxValidateDistance(m.taxa, m.matrix);
-                    mxSetDistance(m.taxa, m.matrix.map(r => r.map(Number)), { source: 'matriz colada' });
-                    matrizMsg(problems.length ? 'Matriz carregada com avisos: ' + problems.join(' ') : `Matriz de distâncias ${m.taxa.length}×${m.taxa.length} carregada.`, problems.length ? 'warn' : 'ok');
-                    return;
-                }
-                const seqs = parseMatrizSeqs(text);
-                const taxa = Object.keys(seqs);
-                if (taxa.length < 2) throw new Error('são necessários pelo menos 2 táxons.');
-                let model = byId('matriz-model').value;
-                const nucleotide = window.MyTreesEngine.looksNucleotide(Object.values(seqs));
-                if (!nucleotide && model !== 'none' && model !== 'p-distance') {
-                    model = 'none';
-                    byId('matriz-model').value = 'none';
-                    matrizMsg('Os dados não parecem DNA/RNA; usei Hamming (sem modelo molecular).', 'warn');
-                }
-                const res = window.MyTreesEngine.computeDistanceMatrix(seqs, model);
-                mxSetDistance(res.taxa, res.matrix, { model, source: 'sequências', saturated: res.stats.saturated_pairs });
-                if (nucleotide || model === 'none' || model === 'p-distance') {
-                    const sat = res.stats.saturated_pairs || 0;
-                    matrizMsg(sat
-                        ? `Matriz ${res.taxa.length}×${res.taxa.length} gerada (${MODEL_NAMES[model]}). ${sat} par(es) saturado(s): a correção do modelo não é definida e o valor foi limitado a ${window.MyTreesEngine.SATURATED_DISTANCE}.`
-                        : `Matriz de distâncias ${res.taxa.length}×${res.taxa.length} gerada com ${MODEL_NAMES[model]}.`, sat ? 'warn' : 'ok');
-                }
-            } catch (e) {
-                matrizMsg('Não foi possível gerar a matriz: ' + e.message, 'error');
-            }
-        }
-
-        function mxValidateDistance(taxa, m) {
-            const out = [];
-            let asym = 0, neg = 0, bad = 0;
-            for (let i = 0; i < taxa.length; i++) {
-                for (let j = 0; j < taxa.length; j++) {
-                    const v = Number(m[i][j]);
-                    if (!isFinite(v)) bad++;
-                    else if (v < 0) neg++;
-                    if (j > i && Math.abs(Number(m[i][j]) - Number(m[j][i])) > 1e-9) asym++;
-                }
-            }
-            if (bad) out.push(`${bad} valor(es) não numérico(s).`);
-            if (neg) out.push(`${neg} valor(es) negativo(s).`);
-            if (asym) out.push(`${asym} par(es) assimétrico(s).`);
-            if (new Set(taxa).size !== taxa.length) out.push('Há nomes de táxons repetidos.');
-            return out;
-        }
-
-        function mxSetDistance(taxa, matrix, meta = {}) {
-            MX.kind = 'distance';
-            MX.taxa = taxa.slice();
-            MX.dist = matrix.map(r => r.slice());
-            MX.chars = null;
-            MX.model = meta.model || null;
-            MX.source = meta.source || '';
-            MX.sel = { row: -1, col: -1 };
-            MX.undo = [];
-            currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-            mxRender();
-        }
-
-        function mxSetCharacters(taxa, rows, source) {
-            MX.kind = 'character';
-            MX.taxa = taxa.slice();
-            MX.chars = rows.map(r => r.slice());
-            MX.dist = null;
-            MX.model = null;
-            MX.source = source || '';
-            MX.dataType = window.MyTreesEngine.looksNucleotide(rows.map(r => r.join(''))) ? 'dna' : 'standard';
-            MX.sel = { row: -1, col: -1 };
-            MX.undo = [];
-            mxRender();
-        }
-
-        // Chamado quando uma árvore é construída (mantém o nome antigo)
-        function renderDistanceHeatmap(taxa, matrix) {
-            if (!taxa || !taxa.length || !matrix) {
-                mxShowEmpty('Esta análise não gerou uma matriz de distâncias.');
-                return;
-            }
-            const model = byId('distance-model') ? byId('distance-model').value : null;
-            mxSetDistance(taxa, matrix, { model, source: 'última árvore' });
-        }
-
-        function mxShowEmpty(msg) {
-            MX.kind = null;
-            MX.editing = false;
-            const box = byId('matrix-heatmap-grid');
-            box.innerHTML = `<div class="mx-empty"><p>${mxEsc(msg)}</p></div>`;
-            byId('mx-chips').innerHTML = '';
-            byId('mx-legend').hidden = true;
-            byId('mx-title').textContent = 'Matriz';
-            byId('mx-subtitle').textContent = '';
-            byId('btn-edit-matrix').disabled = true;
-            byId('btn-sync-matrix').disabled = true;
-            byId('mx-export-buttons').innerHTML = '';
-            mxSyncEditUI();
-        }
-
-        // ─── Estatísticas das matrizes ────────────────────────────────────────
-        function mxDistanceSummary() {
-            const n = MX.taxa.length, m = MX.dist;
-            let min = Infinity, max = -Infinity, sum = 0, cnt = 0, sat = 0;
-            for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-                const v = m[i][j];
-                if (!isFinite(v)) continue;
-                min = Math.min(min, v); max = Math.max(max, v); sum += v; cnt++;
-                if (v === window.MyTreesEngine.SATURATED_DISTANCE && MX.model && MX.model !== 'none') sat++;
-            }
-            let viol = null;
-            if (n <= 150) {   // O(n³): só para matrizes de tamanho razoável
-                viol = 0;
-                for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = 0; k < n; k++) {
-                    if (k === i || k === j) continue;
-                    if (m[i][j] > m[i][k] + m[k][j] + 1e-9) { viol++; break; }
-                }
-            }
-            return { n, min: cnt ? min : 0, max: cnt ? max : 0, mean: cnt ? sum / cnt : 0, sat, viol };
-        }
-
-        const MX_MISSING = new Set(['?', '-', '.', 'N', 'X']);
-        const MX_AMBIG = new Set(['R', 'Y', 'K', 'M', 'S', 'W', 'B', 'D', 'H', 'V']);
-        function mxCharacterSummary() {
-            const n = MX.taxa.length, L = n ? MX.chars[0].length : 0;
-            let variable = 0, informative = 0, missing = 0;
-            for (let j = 0; j < L; j++) {
-                const counts = {};
-                for (let i = 0; i < n; i++) {
-                    let c = (MX.chars[i][j] || '-').toUpperCase();
-                    if (c === 'U') c = 'T';
-                    if (MX_MISSING.has(c) || (MX.dataType === 'dna' && MX_AMBIG.has(c))) { missing++; continue; }
-                    counts[c] = (counts[c] || 0) + 1;
-                }
-                const states = Object.values(counts);
-                if (states.length > 1) variable++;
-                // parcimônia-informativo: ≥ 2 estados, cada um em ≥ 2 táxons
-                if (states.filter(x => x >= 2).length >= 2) informative++;
-            }
-            return { n, L, variable, informative, missingPct: n * L ? (100 * missing / (n * L)) : 0 };
-        }
-
-        // ─── Render ───────────────────────────────────────────────────────────
-        function mxColorFor(ratio) {
-            // escala sequencial do claro (#eef6f7) ao azul-petróleo (#0f4c64)
-            const a = [238, 246, 247], b = [15, 76, 100];
-            const t = Math.max(0, Math.min(1, ratio));
-            const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
-            return `rgb(${c[0]},${c[1]},${c[2]})`;
-        }
-
-        const CHAR_CLASS = (ch, dna) => {
-            const c = (ch || '').toUpperCase();
-            if (c === '?' || c === 'N' || c === 'X') return 'st-missing';
-            if (c === '-' || c === '.') return 'st-gap';
-            if (dna) return ({ A: 'st-a', C: 'st-c', G: 'st-g', T: 'st-t', U: 'st-t' })[c] || 'st-amb';
-            return /[0-9]/.test(c) ? 'st-' + c : 'st-amb';
-        };
-
-        function mxRender() {
-            const box = byId('matrix-heatmap-grid');
-            if (!MX.kind) { mxShowEmpty('Sem matriz.'); return; }
-            const n = MX.taxa.length;
-            const isDist = MX.kind === 'distance';
-
-            // Cabeçalho e chips de resumo
-            const chips = [];
-            if (isDist) {
-                const s = mxDistanceSummary();
-                byId('mx-title').textContent = 'Matriz de distâncias';
-                byId('mx-subtitle').textContent = [MX.model ? 'Modelo ' + (MODEL_NAMES[MX.model] || MX.model) : null, MX.source ? 'origem: ' + MX.source : null].filter(Boolean).join(' · ') || 'Distâncias par a par';
-                chips.push(['Táxons', n], ['Distância mínima', s.min.toFixed(4)], ['Distância média', s.mean.toFixed(4)], ['Distância máxima', s.max.toFixed(4)]);
-                if (s.viol !== null) chips.push(['Violações do triângulo', s.viol, s.viol ? 'warn' : '']);
-                if (s.sat) chips.push(['Pares saturados', s.sat, 'warn']);
-            } else {
-                const s = mxCharacterSummary();
-                byId('mx-title').textContent = 'Matriz de caracteres';
-                byId('mx-subtitle').textContent = (MX.dataType === 'dna' ? 'Nucleotídeos' : 'Caracteres discretos (morfológicos)') + (MX.source ? ' · origem: ' + MX.source : '');
-                chips.push(['Táxons', n], ['Caracteres', s.L], ['Variáveis', s.variable], ['Parcimônia-informativos', s.informative], ['Dados ausentes', s.missingPct.toFixed(1) + '%', s.missingPct > 25 ? 'warn' : '']);
-            }
-            byId('mx-chips').innerHTML = chips.map(([k, v, cls]) =>
-                `<div class="mx-stat${cls ? ' ' + cls : ''}"><span class="mx-stat-label">${mxEsc(k)}</span><span class="mx-stat-value">${mxEsc(v)}</span></div>`).join('');
-
-            // Tabela
-            const editable = MX.editing ? ' contenteditable="true" spellcheck="false"' : '';
-            let html = `<table class="mx-table ${isDist ? 'mx-dist' : 'mx-char'}${MX.editing ? ' editing' : ''}" id="matrix-table"><thead><tr><th class="mx-corner">${'Táxon'}</th>`;
-            if (isDist) {
-                MX.taxa.forEach((t, j) => {
-                    html += MX.editing
-                        ? `<th data-col="${j}"><input class="mx-name-input mx-name-col" data-taxon="${j}" value="${mxEsc(t.replace(/_/g, ' '))}" spellcheck="false" aria-label="Nome do táxon ${j + 1}"></th>`
-                        : `<th data-col="${j}" title="${mxEsc(t)}"><span class="mx-colname">${mxEsc(t.replace(/_/g, ' '))}</span></th>`;
-                });
-            } else {
-                const L = MX.chars[0] ? MX.chars[0].length : 0;
-                MX.maxCols = Math.min(L, Math.max(20, Math.floor(MX_MAX_CELLS / Math.max(1, n))));
-                for (let j = 0; j < MX.maxCols; j++) html += `<th data-col="${j}">${(j + 1) % 5 === 0 || j === 0 ? j + 1 : ''}</th>`;
-            }
-            html += '</tr></thead><tbody>';
-
-            let maxVal = 0;
-            if (isDist) for (const r of MX.dist) for (const v of r) if (isFinite(v) && v > maxVal) maxVal = v;
-            for (let i = 0; i < n; i++) {
-                const shown = mxEsc(MX.taxa[i].replace(/_/g, ' '));
-                html += MX.editing
-                    ? `<tr data-row="${i}"><th class="mx-rowlabel" data-row="${i}"><input class="mx-name-input" data-taxon="${i}" value="${shown}" spellcheck="false" aria-label="Nome do táxon ${i + 1}"></th>`
-                    : `<tr data-row="${i}"><th class="mx-rowlabel" data-row="${i}">${shown}</th>`;
-                if (isDist) {
-                    for (let j = 0; j < n; j++) {
-                        const v = MX.dist[i][j];
-                        if (i === j) { html += `<td class="mx-diag" data-row="${i}" data-col="${j}">0</td>`; continue; }
-                        const ratio = maxVal > 0 && isFinite(v) ? v / maxVal : 0;
-                        const fg = ratio > 0.55 ? '#ffffff' : 'var(--mx-ink)';
-                        html += `<td data-row="${i}" data-col="${j}" style="background:${mxColorFor(ratio)};color:${fg}"${editable}>${isFinite(v) ? Number(v).toFixed(4) : '—'}</td>`;
-                    }
-                } else {
-                    const row = MX.chars[i];
-                    for (let j = 0; j < MX.maxCols; j++) {
-                        const ch = row[j] || '-';
-                        html += `<td class="${CHAR_CLASS(ch, MX.dataType === 'dna')}" data-row="${i}" data-col="${j}"${editable}>${mxEsc(ch)}</td>`;
-                    }
-                }
-                html += '</tr>';
-            }
-            html += '</tbody></table>';
-            box.innerHTML = html;
-
-            // Legenda
-            const leg = byId('mx-legend');
-            if (isDist) {
-                leg.hidden = false;
-                leg.innerHTML = `<span>0</span><div class="mx-gradient"></div><span>${maxVal.toFixed(3)}</span><em>quanto mais escuro, mais distantes</em>`;
-            } else {
-                const L = MX.chars[0] ? MX.chars[0].length : 0;
-                const items = MX.dataType === 'dna'
-                    ? [['st-a', 'A'], ['st-c', 'C'], ['st-g', 'G'], ['st-t', 'T'], ['st-amb', 'ambíguo'], ['st-missing', '? / N ausente'], ['st-gap', '- gap']]
-                    : [['st-0', '0'], ['st-1', '1'], ['st-2', '2'], ['st-3', '3'], ['st-missing', '? ausente'], ['st-gap', '- inaplicável']];
-                leg.hidden = false;
-                leg.innerHTML = items.map(([c, l]) => `<span class="mx-key"><i class="${c}"></i>${l}</span>`).join('') +
-                    (MX.maxCols < L ? `<em>Exibindo ${MX.maxCols} de ${L} caracteres; a exportação inclui todos.</em>` : '');
-            }
-
-            // Exportar
-            const fmts = isDist ? [['csv', 'CSV'], ['phylip', 'PHYLIP'], ['nexus', 'NEXUS']] : [['fasta', 'FASTA'], ['phylip', 'PHYLIP'], ['nexus', 'NEXUS']];
-            byId('mx-export-buttons').innerHTML = fmts.map(([f, l]) =>
-                `<button class="btn btn-secondary btn-sm" onclick="exportMatrix('${f}')">${l}</button>`).join('');
-            byId('btn-edit-matrix').disabled = false;
-            byId('btn-sync-matrix').disabled = false;
-            mxPaintSelection();
-            mxSyncEditUI();
-        }
-
-        function mxPaintSelection() {
-            const t = byId('matrix-table');
-            if (!t) return;
-            t.querySelectorAll('.sel-row, .sel-col').forEach(e => e.classList.remove('sel-row', 'sel-col'));
-            const { row, col } = MX.sel;
-            if (row >= 0) t.querySelectorAll(`[data-row="${row}"]`).forEach(e => e.classList.add('sel-row'));
-            if (col >= 0) t.querySelectorAll(`[data-col="${col}"]`).forEach(e => e.classList.add('sel-col'));
-        }
-
-        // ─── Edição ───────────────────────────────────────────────────────────
-        function mxSnapshot() {
-            return JSON.stringify({ taxa: MX.taxa, dist: MX.dist, chars: MX.chars });
-        }
-        function pushMatrixUndo() {
-            MX.undo.push(mxSnapshot());
-            if (MX.undo.length > 80) MX.undo.shift();
-            mxSyncEditUI();
-        }
-        function popMatrixUndo() {
-            if (!MX.undo.length) return;
-            const s = JSON.parse(MX.undo.pop());
-            MX.taxa = s.taxa; MX.dist = s.dist; MX.chars = s.chars;
-            if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-            mxRender();
-        }
-
-        function toggleMatrixEdit() {
-            if (!MX.kind) return;
-            MX.editing = !MX.editing;
-            mxRender();
-        }
-        function makeMatrixEditable() { if (!MX.editing) toggleMatrixEdit(); }   // nome antigo
-
-        function mxSyncEditUI() {
-            const tb = byId('matrix-edit-toolbar');
-            const btn = byId('btn-edit-matrix');
-            if (tb) tb.hidden = !MX.editing || !MX.kind;
-            if (btn) {
-                btn.classList.toggle('active', MX.editing);
-                const label = btn.querySelector('span');
-                if (label) label.textContent = MX.editing ? 'Concluir edição' : 'Editar';
-            }
-            document.querySelectorAll('.mx-char-only').forEach(e => { e.hidden = MX.kind !== 'character'; });
-            const u = byId('btn-matrix-undo');
-            if (u) u.disabled = MX.undo.length === 0;
-            const hint = byId('mx-edit-hint');
-            if (hint) hint.hidden = !MX.editing || !MX.kind;
-            if (hint) hint.textContent = MX.kind === 'character'
-                ? 'Clique no nome de um táxon para renomeá-lo, ou numa célula para digitar o estado (? = ausente, - = gap/inaplicável). Enter confirma, Esc cancela.'
-                : 'Clique no nome de um táxon (linha ou coluna) para renomeá-lo, ou numa célula para mudar a distância; o valor simétrico muda junto. Enter confirma, Esc cancela.';
-        }
-
-        // Clique seleciona linha/coluna; edição confirma ao sair da célula ou com Enter
-        let _mxEditStart = null;
-        document.addEventListener('DOMContentLoaded', () => {
-            const box = byId('matrix-heatmap-grid');
-            if (!box) return;
-            box.addEventListener('click', (e) => {
-                const cell = e.target.closest('td, th');
-                if (!cell || !MX.kind) return;
-                const r = cell.dataset.row !== undefined ? +cell.dataset.row : -1;
-                const c = cell.dataset.col !== undefined ? +cell.dataset.col : -1;
-                MX.sel = { row: r, col: MX.kind === 'character' ? c : -1 };
-                if (MX.kind === 'distance' && r >= 0 && c >= 0) MX.sel.col = c;
-                mxPaintSelection();
-            });
-            box.addEventListener('focusin', (e) => {
-                if (e.target.isContentEditable) _mxEditStart = { el: e.target, text: e.target.textContent, snap: mxSnapshot() };
-                if (e.target.classList.contains('mx-name-input')) e.target.select();
-            });
-
-            // Nomes dos táxons: campos de texto (linhas e, na matriz de distâncias, colunas)
-            box.addEventListener('keydown', (e) => {
-                const el = e.target;
-                if (!el.classList.contains('mx-name-input')) return;
-                if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
-                if (e.key === 'Escape') { el.value = MX.taxa[+el.dataset.taxon].replace(/_/g, ' '); el.blur(); }
-            });
-            box.addEventListener('change', (e) => {
-                const el = e.target;
-                if (!el.classList.contains('mx-name-input')) return;
-                const i = +el.dataset.taxon;
-                const old = MX.taxa[i];
-                const name = el.value.trim().replace(/\s+/g, '_');
-                if (!name) { el.value = old.replace(/_/g, ' '); matrizMsg('O nome do táxon não pode ficar vazio.', 'warn'); return; }
-                if (name === old) return;
-                if (MX.taxa.some((t, k) => k !== i && t === name)) {
-                    matrizMsg(`Já existe um táxon chamado "${el.value.trim()}".`, 'warn');
-                    el.value = old.replace(/_/g, ' ');
-                    return;
-                }
-                MX.undo.push(mxSnapshot());
-                MX.taxa[i] = name;
-                if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-                // atualiza o mesmo táxon na linha/coluna correspondente sem redesenhar (mantém o foco do Tab)
-                box.querySelectorAll(`.mx-name-input[data-taxon="${i}"]`).forEach(inp => { if (inp !== el) inp.value = el.value.trim(); });
-                mxSyncEditUI();
-            });
-
-            box.addEventListener('keydown', (e) => {
-                if (!e.target.isContentEditable) return;
-                if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
-                if (e.key === 'Escape' && _mxEditStart) { e.target.textContent = _mxEditStart.text; e.target.blur(); }
-            });
-            box.addEventListener('input', (e) => {
-                const el = e.target;
-                if (!el.isContentEditable || MX.kind !== 'character' || el.dataset.label) return;
-                const v = el.textContent.trim().toUpperCase();
-                if (v.length > 1) {   // uma célula = um estado: fica o último digitado
-                    el.textContent = v.slice(-1);
-                    const range = document.createRange();
-                    range.selectNodeContents(el); range.collapse(false);
-                    const s = window.getSelection(); s.removeAllRanges(); s.addRange(range);
-                }
-            });
-            box.addEventListener('focusout', (e) => {
-                const el = e.target;
-                if (!el.isContentEditable || !_mxEditStart || _mxEditStart.el !== el) return;
-                const start = _mxEditStart;
-                _mxEditStart = null;
-                const text = el.textContent.trim();
-                if (text === start.text.trim()) return;
-                const r = +el.dataset.row;
-                if (el.dataset.label) {
-                    const name = text.replace(/\s+/g, '_');
-                    if (!name) { el.textContent = start.text; return; }
-                    if (MX.taxa.some((t, k) => k !== r && t === name)) { matrizMsg(`Já existe um táxon chamado "${text}".`, 'warn'); el.textContent = start.text; return; }
-                    MX.undo.push(start.snap);
-                    MX.taxa[r] = name;
-                    mxRender();
-                    return;
-                }
-                const c = +el.dataset.col;
-                if (MX.kind === 'distance') {
-                    const v = parseFloat(text.replace(',', '.'));
-                    if (!isFinite(v) || v < 0) { matrizMsg('Distâncias precisam ser números maiores ou iguais a zero.', 'warn'); el.textContent = start.text; return; }
-                    MX.undo.push(start.snap);
-                    MX.dist[r][c] = v;
-                    MX.dist[c][r] = v;   // mantém a matriz simétrica
-                } else {
-                    let ch = text.toUpperCase().slice(-1) || '?';
-                    const ok = MX.dataType === 'dna' ? /^[ACGTUNRYKMSWBDHV?\-.]$/.test(ch) : /^[0-9?\-.A-Z]$/.test(ch);
-                    if (!ok) { matrizMsg(`"${ch}" não é um estado válido.`, 'warn'); el.textContent = start.text; return; }
-                    MX.undo.push(start.snap);
-                    MX.chars[r][c] = ch;
-                }
-                if (MX.kind === 'distance') currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-                mxRender();
-            });
-
-            // Arrastar/soltar arquivo na barra lateral da Matriz
-            const dz = byId('matriz-drop'), fi = byId('matriz-file');
-            if (dz && fi) {
-                dz.addEventListener('click', () => fi.click());
-                fi.addEventListener('change', e => { if (e.target.files[0]) loadMatrizFile(e.target.files[0]); fi.value = ''; });
-                dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
-                dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
-                dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag-over'); if (e.dataTransfer.files[0]) loadMatrizFile(e.dataTransfer.files[0]); });
-            }
-            setMatrixKind('distance');
-        });
-
-        function mxNewName() {
-            let k = MX.taxa.length + 1;
-            while (MX.taxa.includes('Taxon_' + k)) k++;
-            return 'Taxon_' + k;
-        }
-
-        function addMatrixTaxon() {
-            if (!MX.kind) return;
-            pushMatrixUndo();
-            const at = MX.sel.row >= 0 ? MX.sel.row + 1 : MX.taxa.length;
-            const name = mxNewName();
-            MX.taxa.splice(at, 0, name);
-            if (MX.kind === 'distance') {
-                MX.dist.forEach(r => r.splice(at, 0, 0));
-                MX.dist.splice(at, 0, Array(MX.taxa.length).fill(0));
-                currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-            } else {
-                const L = MX.chars[0] ? MX.chars[0].length : 1;
-                MX.chars.splice(at, 0, Array(L).fill('?'));
-            }
-            MX.sel = { row: at, col: -1 };
-            mxRender();
-            matrizMsg(`"${name}" adicionado. Clique no nome para renomear.`, 'ok');
-        }
-
-        function removeMatrixTaxon() {
-            if (!MX.kind) return;
-            const min = MX.kind === 'distance' ? 3 : 2;
-            if (MX.taxa.length <= min) { matrizMsg(`A matriz precisa de pelo menos ${min} táxons.`, 'warn'); return; }
-            const at = MX.sel.row >= 0 ? MX.sel.row : MX.taxa.length - 1;
-            pushMatrixUndo();
-            const name = MX.taxa[at];
-            MX.taxa.splice(at, 1);
-            if (MX.kind === 'distance') {
-                MX.dist.splice(at, 1);
-                MX.dist.forEach(r => r.splice(at, 1));
-                currentMatrix = { taxa: MX.taxa, matrix: MX.dist };
-            } else {
-                MX.chars.splice(at, 1);
-            }
-            MX.sel = { row: -1, col: -1 };
-            mxRender();
-            matrizMsg(`"${name.replace(/_/g, ' ')}" removido.`, 'ok');
-        }
-
-        function addMatrixCharacter() {
-            if (MX.kind !== 'character') return;
-            pushMatrixUndo();
-            const at = MX.sel.col >= 0 ? MX.sel.col + 1 : MX.chars[0].length;
-            MX.chars.forEach(r => r.splice(at, 0, '?'));
-            MX.sel = { row: -1, col: at };
-            mxRender();
-        }
-
-        function removeMatrixCharacter() {
-            if (MX.kind !== 'character') return;
-            if (MX.chars[0].length <= 1) { matrizMsg('A matriz precisa de pelo menos 1 caractere.', 'warn'); return; }
-            const at = MX.sel.col >= 0 ? MX.sel.col : MX.chars[0].length - 1;
-            pushMatrixUndo();
-            MX.chars.forEach(r => r.splice(at, 1));
-            MX.sel = { row: -1, col: -1 };
-            mxRender();
-        }
-
-        function createEmptyMatrix() {
-            if (_mxKindChoice === 'character') {
-                const taxa = ['Taxon_1', 'Taxon_2', 'Taxon_3', 'Taxon_4'];
-                mxSetCharacters(taxa, taxa.map(() => Array(10).fill('?')), 'nova matriz');
-                MX.dataType = 'standard';
-            } else {
-                const taxa = ['Taxon_1', 'Taxon_2', 'Taxon_3', 'Taxon_4'];
-                mxSetDistance(taxa, taxa.map(() => Array(4).fill(0)), { source: 'nova matriz' });
-            }
-            MX.editing = true;
-            mxRender();
-            matrizMsg('Matriz em branco criada. Edite os nomes e os valores direto na tabela.', 'ok');
-        }
-
-        function loadMatrizFile(file) {
-            const r = new FileReader();
-            r.onload = ev => {
-                byId('matriz-input').value = ev.target.result;
-                matrizMsg(`Arquivo "${file.name}" carregado. Escolha o tipo e clique em Gerar matriz.`, 'ok');
-            };
-            r.onerror = () => matrizMsg('Não foi possível ler o arquivo.', 'error');
-            r.readAsText(file);
-        }
-
-        // ─── Gerar árvore a partir da matriz editada ─────────────────────────
-        function mxToText() {
-            if (MX.kind === 'distance') {
-                const names = MX.taxa.map(mxSafeName);
-                const w = Math.max(10, ...names.map(s => s.length)) + 2;
-                return MX.taxa.length + '\n' + names.map((t, i) => t.padEnd(w) + MX.dist[i].map(v => Number(v).toFixed(6)).join(' ')).join('\n') + '\n';
-            }
-            return MX.taxa.map((t, i) => '>' + mxSafeName(t) + '\n' + MX.chars[i].join('')).join('\n') + '\n';
-        }
-
-        function syncMatrixAndRecalculate() {
-            if (!MX.kind) return;
-            if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
-            if (MX.kind === 'distance') {
-                const problems = mxValidateDistance(MX.taxa.map(mxSafeName), MX.dist);
-                if (problems.length) { matrizMsg('Corrija antes de gerar a árvore: ' + problems.join(' '), 'error'); return; }
-            } else if (new Set(MX.taxa.map(mxSafeName)).size !== MX.taxa.length) {
-                matrizMsg('Corrija antes de gerar a árvore: há nomes de táxons repetidos.', 'error'); return;
-            }
-            const text = mxToText();
-            byId('matriz-input').value = text;
-            const raw = byId('raw-input');
-            raw.value = text;
-            if (typeof autoDetectMorphologicalModel === 'function') autoDetectMorphologicalModel();
-            matrizMsg('Gerando a árvore com a matriz editada…', 'ok');
-            switchView('workspace');
-            buildPhylogeny();
-        }
-
-        // ─── Exportar ─────────────────────────────────────────────────────────
-        function exportMatrix(format) {
-            if (!MX.kind) return alert('Nenhuma matriz disponível. Gere uma matriz primeiro.');
-            const names = MX.taxa.map(mxSafeName);
-            const n = names.length;
-            let out = '', fn = '';
-            if (MX.kind === 'distance') {
-                const row = (i, sep) => MX.dist[i].map(v => Number(v).toFixed(6)).join(sep);
-                if (format === 'csv') {
-                    out = ',' + names.join(',') + '\n' + names.map((t, i) => t + ',' + row(i, ',')).join('\n') + '\n';
-                    fn = 'matriz_distancias.csv';
-                } else if (format === 'phylip') {
-                    out = mxToText();
-                    fn = 'matriz_distancias.phy';
-                } else {
-                    const w = Math.max(...names.map(s => s.length)) + 2;
-                    out = '#NEXUS\n\nBEGIN TAXA;\n  DIMENSIONS NTAX=' + n + ';\n  TAXLABELS ' + names.join(' ') + ';\nEND;\n\n' +
-                          'BEGIN DISTANCES;\n  DIMENSIONS NTAX=' + n + ';\n  FORMAT TRIANGLE=BOTH DIAGONAL LABELS;\n  MATRIX\n' +
-                          names.map((t, i) => '    ' + t.padEnd(w) + row(i, ' ')).join('\n') + '\n  ;\nEND;\n';
-                    fn = 'matriz_distancias.nex';
-                }
-            } else {
-                const L = MX.chars[0] ? MX.chars[0].length : 0;
-                const seq = i => MX.chars[i].join('');
-                if (format === 'fasta') {
-                    out = mxToText();
-                    fn = 'matriz_caracteres.fasta';
-                } else if (format === 'phylip') {
-                    const w = Math.max(10, ...names.map(s => s.length)) + 2;
-                    out = n + ' ' + L + '\n' + names.map((t, i) => t.padEnd(w) + seq(i)).join('\n') + '\n';
-                    fn = 'matriz_caracteres.phy';
-                } else {
-                    const w = Math.max(...names.map(s => s.length)) + 2;
-                    let fmt;
-                    if (MX.dataType === 'dna') {
-                        fmt = 'DATATYPE=DNA MISSING=? GAP=-';
-                    } else {
-                        const sym = Array.from(new Set(MX.chars.flat().filter(c => /[0-9A-Z]/i.test(c) && c !== '?'))).sort().join('');
-                        fmt = 'DATATYPE=STANDARD MISSING=? GAP=- SYMBOLS="' + (sym || '01') + '"';
-                    }
-                    out = '#NEXUS\n\nBEGIN DATA;\n  DIMENSIONS NTAX=' + n + ' NCHAR=' + L + ';\n  FORMAT ' + fmt + ';\n  MATRIX\n' +
-                          names.map((t, i) => '    ' + t.padEnd(w) + seq(i)).join('\n') + '\n  ;\nEND;\n';
-                    fn = 'matriz_caracteres.nex';
-                }
-            }
-            downloadTextFile(out, fn);
-        }
-
-        function updateNewickOnlyStats(tree) {
-            const stats = window.MyTreesEngine.treeStats(tree);
-            
-            document.getElementById('output-newick-text').value = tree.toNewick() + ';';
-            document.getElementById('stat-taxa-count').textContent = stats.n_taxa;
-            document.getElementById('stat-total-bl').textContent = stats.total_branch_length.toFixed(4);
-            document.getElementById('stat-tree-depth').textContent = stats.tree_depth;
-            document.getElementById('stat-run-method').textContent = 'Newick (direto)';
-            document.getElementById('stat-mean-dist').textContent = stats.mean_branch_length.toFixed(4);
-            document.getElementById('stat-triangle-violations').textContent = '0';
-            
-            ['div-parsimony', 'div-consistency', 'div-retention', 'div-likelihood'].forEach(id => {
-                const e = document.getElementById(id); if (e) e.style.display = 'none';
-            });
-            document.getElementById('base-freq-visualizer').innerHTML = '<span class="muted-note">Uma árvore Newick não traz sequências, então não há composição de bases.</span>';
-            renderBranchSupport();
-            mxShowEmpty('Uma árvore Newick pronta não traz matriz. Cole as sequências na barra lateral para gerar uma.');
-        }
-
-        function updatePostCalculatedStats() {
-            // Update stats cards when rerooted/midpoint root has mutated the tree structure
-            if (window.MyTreesViz.tree) {
-                const stats = window.MyTreesEngine.treeStats(window.MyTreesViz.tree);
-                document.getElementById('stat-total-bl').textContent = stats.total_branch_length.toFixed(4);
-                document.getElementById('stat-tree-depth').textContent = stats.tree_depth;
-                document.getElementById('output-newick-text').value = window.MyTreesViz.tree.toNewick() + ';';
-            }
-        }
-
-        // Export Actions Modal
-        function showExportModal() {
-            if (!window.MyTreesViz.tree) {
-                alert('Construa uma árvore antes de exportar.');
-                return;
-            }
-            document.getElementById('export-modal').style.display = 'flex';
-        }
-
-        function closeExportModal() {
-            document.getElementById('export-modal').style.display = 'none';
-        }
-
-        function showDocs() { document.getElementById('docs-overlay').style.display = 'flex'; }
-        function closeDocs() { document.getElementById('docs-overlay').style.display = 'none'; }
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeDocs();
-        });
-
-        function copyNewickText() {
-            const txt = document.getElementById('output-newick-text');
-            txt.select();
-            document.execCommand('copy');
-            alert('Copiado para a área de transferência!');
-        }
-
-        // ─── Export helpers (SVG / PNG / Newick / NEXUS / matriz) ──────────────
-        function downloadTextFile(text, filename) {
-            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = filename;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        }
-        function currentNewick() {
-            if (window.MyTreesViz.tree) return window.MyTreesViz.tree.toNewick() + ';';
-            return lastBuildData ? lastBuildData.newick : '';
-        }
-        function exportNewickFile() {
-            if (!window.MyTreesViz.tree) return alert('Construa uma árvore antes de exportar.');
-            downloadTextFile(currentNewick(), 'arvore_mytrees.nwk');
-        }
-        function exportNexusTree() {
-            if (!window.MyTreesViz.tree) return alert('Construa uma árvore antes de exportar.');
-            const taxa = (lastBuildData && lastBuildData.taxa) || [];
-            let nex = '#NEXUS\n\n';
-            if (taxa.length) {
-                nex += 'BEGIN TAXA;\n  DIMENSIONS NTAX=' + taxa.length + ';\n  TAXLABELS ' +
-                       taxa.map(t => t.replace(/\s+/g, '_')).join(' ') + ';\nEND;\n\n';
-            }
-            nex += 'BEGIN TREES;\n  TREE tree1 = ' + currentNewick() + '\nEND;\n';
-            downloadTextFile(nex, 'arvore_mytrees.nex');
-        }
-        function exportPNG() {
-            const svg = document.getElementById('tree-svg');
-            if (!svg || !window.MyTreesViz.tree) return alert('Construa uma árvore antes de exportar.');
-            const w = svg.clientWidth || 1000, h = svg.clientHeight || 700;
-            const sel = window.MyTreesViz.selectedNode;
-            window.MyTreesViz.selectedNode = null;
-            window.MyTreesViz.render(svg);
-            const data = new XMLSerializer().serializeToString(svg);
-            window.MyTreesViz.selectedNode = sel;
-            window.MyTreesViz.render(svg);
-            const img = new Image();
-            img.onload = function () {
-                const scale = 2;
-                const canvas = document.createElement('canvas');
-                canvas.width = w * scale; canvas.height = h * scale;
-                const ctx = canvas.getContext('2d');
-                ctx.scale(scale, scale);
-                ctx.fillStyle = window.MyTreesViz.backgroundColor || '#ffffff';
-                ctx.fillRect(0, 0, w, h);
-                ctx.drawImage(img, 0, 0, w, h);
-                const a = document.createElement('a');
-                a.download = 'arvore_mytrees.png';
-                a.href = canvas.toDataURL('image/png');
-                a.click();
-            };
-            img.onerror = function () { alert('Falha ao gerar o PNG.'); };
-            img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(data)));
-        }
-        function downloadSVGTree() {
-            const svg = document.getElementById('tree-svg');
-            if (!svg) return;
-            
-            // Clean up selections and overlays to make the export look extremely clean
-            const originalSelection = window.MyTreesViz.selectedNode;
-            window.MyTreesViz.selectedNode = null;
-            window.MyTreesViz.render(svg);
-
-            const serializer = new XMLSerializer();
-            let source = serializer.serializeToString(svg);
-
-            // Garante o namespace sem duplicar o atributo (a regex antiga nunca
-            // casava e gerava xmlns repetido, deixando o .svg inválido)
-            if (!/^<svg[^>]*\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(source)) {
-                source = source.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
-            }
-
-            source = '<?xml version="1.0" encoding="utf-8"?>\n' + source;
-
-            // Trigger actual download in client browser
-            const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
-            const downloadLink = document.createElement('a');
-            downloadLink.href = url;
-            downloadLink.download = 'arvore_mytrees.svg';
-            document.body.appendChild(downloadLink);
-            downloadLink.click();
-            document.body.removeChild(downloadLink);
-
-            // Restore selection
-            window.MyTreesViz.selectedNode = originalSelection;
-            window.MyTreesViz.render(svg);
-        }
-
-        // Initialize the workspace once the user is authenticated.
-        let appBootstrapped = false;
-        function startWorkspace() {
-            if (appBootstrapped) return;
-            appBootstrapped = true;
-            checkServerConnection();
-        }
-
-        // Gate the app behind authentication: check the session, then either
-        // start the workspace or show the login/register overlay.
-        window.addEventListener('load', () => {
-            window.MyTreesAuth.init({
-                onAuthenticated: startWorkspace
-            });
-        });
-
-        // ─── View tabs (Workspace / Matriz / Estatisticas / Customizacao) ──────
-        function switchView(view, btn) {
-            const views = ['workspace', 'matriz', 'estatisticas', 'ia'];
-            views.forEach(v => document.body.classList.remove('view-' + v));
-            document.body.classList.add('view-' + view);
-            document.querySelectorAll('.view-tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
-            if (view !== 'workspace') closeCustomPanel();
-            if (view === 'workspace') {
-                const svg = document.getElementById('tree-svg');
-                if (svg && window.MyTreesViz.tree) window.MyTreesViz.render(svg);
-            }
-        }
-
-        // ─── Floating customization panel (dropdown) ──────────────────────────
-        // O painel fica encaixado ao lado da árvore (como o painel lateral do
-        // FigTree), em vez de flutuar por cima dos nomes das pontas.
-        function toggleCustomPanel() {
-            const panel = document.querySelector('.properties-panel');
-            if (!panel) return;
-            if (panel.classList.contains('open')) { closeCustomPanel(); return; }
-            panel.classList.add('open');
-            document.querySelector('main').classList.add('custom-open');
-            const btn = byId('custom-toggle-btn');
-            if (btn) btn.classList.add('active');
-            scheduleRender();
-        }
-        function closeCustomPanel() {
-            const panel = document.querySelector('.properties-panel');
-            if (panel) panel.classList.remove('open');
-            const main = document.querySelector('main');
-            if (main) main.classList.remove('custom-open');
-            const btn = byId('custom-toggle-btn');
-            if (btn) btn.classList.remove('active');
-            scheduleRender();
-        }
-
-        // ─── Background colour (also captured by the SVG export) ───────────────
-        function setBackgroundColor(color) {
-            pushUndoCoalesced('bg');
-            window.MyTreesViz.backgroundColor = color;
-            const ws = byId('canvas-area');
-            if (ws) ws.style.background = color;
-            scheduleRender();
-        }
-
-        // Restaura todo o estilo (ramos, rótulos, marcadores, fundo, escala).
-        // A topologia escolhida e as edições da árvore são mantidas.
-        function resetCustomization() {
-            if (!window.MyTreesViz.tree) return;
-            pushUndo();
-            window.MyTreesViz.resetStyle();
-            const ws = byId('canvas-area'); if (ws) ws.style.background = '';
-            syncControlsFromViz();
-            scheduleRender();
-        }
-
-        // Árvore nova: zera o histórico e devolve os controles ao estado atual
-        function onNewTreeLoaded() {
-            undoStack.length = 0;
-            _undoCoalesceKey = null;
-            updateUndoBtn();
-            syncControlsFromViz();
-            refreshSelectionPanel(null);
-        }
-
-        window.addEventListener('resize', scheduleRender);
-
-        // Ctrl + roda do mouse = zoom (como no FigTree)
-        document.addEventListener('DOMContentLoaded', () => {
-            const area = byId('canvas-area');
-            if (!area) return;
-            area.addEventListener('wheel', (e) => {
-                if (!(e.ctrlKey || e.metaKey) || !window.MyTreesViz.tree) return;
-                e.preventDefault();
-                zoomTree(e.deltaY < 0 ? 0.1 : -0.1);
-            }, { passive: false });
-        });
-
-        // ─── Undo (Ctrl+Z + botao) ─────────────────────────────────────────────
-        const undoStack = [];
-        let _undoCoalesceKey = null, _undoCoalesceTime = 0;
-        function pushUndo() {
-            if (!window.MyTreesViz.tree) return;
-            _undoCoalesceKey = null;   // a discrete action ends any coalescing chain
-            undoStack.push(window.MyTreesViz.snapshot());
-            if (undoStack.length > 60) undoStack.shift();
-            updateUndoBtn();
-        }
-        // For continuous controls (colour picker): snapshot only once per
-        // interaction so undo reverts the whole change, not each intermediate tone.
-        function pushUndoCoalesced(key) {
-            const now = Date.now();
-            if (key && key === _undoCoalesceKey && (now - _undoCoalesceTime) < 1500) {
-                _undoCoalesceTime = now;
-                return;
-            }
-            _undoCoalesceTime = now;
-            if (!window.MyTreesViz.tree) return;
-            undoStack.push(window.MyTreesViz.snapshot());
-            if (undoStack.length > 60) undoStack.shift();
-            updateUndoBtn();
-            _undoCoalesceKey = key;
-        }
-        function updateUndoBtn() {
-            const b = document.getElementById('undo-btn');
-            if (b) b.disabled = undoStack.length === 0;
-        }
-        function undoLastChange() {
-            if (undoStack.length === 0) return;
-            window.MyTreesViz.restore(undoStack.pop());
-            const svg = document.getElementById('tree-svg');
-            if (svg) window.MyTreesViz.render(svg);
-            syncControlsFromViz();
-            updateUndoBtn();
-        }
-        // Copia o estado do motor para TODOS os controles (após Desfazer,
-        // Restaurar padrão, Estilo FigTree ou árvore nova)
-        function syncControlsFromViz() {
-            const V = window.MyTreesViz, c = V.labelsConfig;
-            const setV = (id, v) => { const e = byId(id); if (e && v !== undefined && v !== null) e.value = v; };
-            const setC = (id, v) => { const e = byId(id); if (e) e.checked = !!v; };
-            const hex = (v, fb) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : fb;
-
-            setV('scale-x', V.widthScale); setV('scale-y', V.heightScale);
-            setV('bg-color', hex(V.backgroundColor, '#ffffff'));
-            setV('all-branch-color', hex(V.defaultBranchColor, '#111111'));
-            setV('all-branch-width', V.defaultBranchWidth);
-            setV('root-stem', V.rootStemLength);
-
-            setC('toggle-taxa', c.showTaxa);
-            setV('taxa-font', c.taxaFont); setV('taxa-color', hex(c.taxaColor, '#111111')); setV('taxa-size', c.taxaSize);
-            setC('toggle-align-tips', V.alignTipLabels); setC('toggle-guide-lines', V.showGuideLines);
-            setC('toggle-italic-taxa', V.italicTaxa); setC('toggle-clean-taxa', V.cleanTaxaNames);
-            setC('toggle-node-dots', V.showNodeDots);
-            setC('toggle-bootstrap', c.showBootstrap);
-            setV('bootstrap-size', c.bootstrapSize); setV('bootstrap-color', hex(c.bootstrapColor, '#111111'));
-            setC('toggle-branch-len', c.showBranchLength);
-            setV('branch-len-size', c.branchLengthSize); setV('branch-len-color', hex(c.branchLengthColor, '#555555'));
-
-            setC('toggle-tips', V.tipMarkers.show); setV('tip-shape', V.tipMarkers.shape);
-            setV('tip-color', hex(V.tipMarkers.color, '#111111')); setV('tip-size', V.tipMarkers.size);
-            setC('toggle-scalebar', V.showScaleBar);
-
-            const ws = byId('canvas-area');
-            if (ws) ws.style.background = (V.backgroundColor && V.backgroundColor !== '#ffffff') ? V.backgroundColor : '';
-            syncLayoutButtons();
-            refreshSelectionPanel(V.selectedNode);
-        }
-
-        function syncLayoutButtons() {
-            const ids = {
-                'rectangular-phylogram': 'btn-layout-rect-phy',
-                'rectangular-cladogram': 'btn-layout-rect-clad',
-                'slanted-cladogram': 'btn-layout-slanted-clad',
-                'circular-phylogram': 'btn-layout-circ-phy',
-                'circular-cladogram': 'btn-layout-circ-clad'
-            };
-            Object.values(ids).forEach(id => { const b = byId(id); if (b) b.classList.remove('active'); });
-            const b = byId(ids[window.MyTreesViz.layout]);
-            if (b) b.classList.add('active');
-        }
-        document.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
-                const tag = (e.target.tagName || '').toLowerCase();
-                if (tag === 'input' || tag === 'textarea') return;
-                e.preventDefault();
-                undoLastChange();
-            }
-        });
-        function zoomTree(amount) {
-            const sx = document.getElementById('scale-x');
-            const sy = document.getElementById('scale-y');
-            if(sx && sy) {
-                let nvX = parseFloat(sx.value) + amount;
-                let nvY = parseFloat(sy.value) + amount;
-                sx.value = Math.max(0.1, Math.min(5.0, nvX));
-                sy.value = Math.max(0.1, Math.min(5.0, nvY));
-                updateScales();
-            }
-        }
-        
-        function toggleTheme() {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            const iconPath = document.querySelector('#icon-moon path');
-            if (isDark) {
-                document.documentElement.removeAttribute('data-theme');
-                localStorage.setItem('mytrees_theme', 'light');
-                if (iconPath) iconPath.setAttribute('d', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'); // Moon
-            } else {
-                document.documentElement.setAttribute('data-theme', 'dark');
-                localStorage.setItem('mytrees_theme', 'dark');
-                if (iconPath) iconPath.setAttribute('d', 'M12 3v2m0 14v2m9-9h-2M5 12H3m14.48-6.48l-1.42 1.42M6.94 17.06l-1.42 1.42m12.96 0l-1.42-1.42M6.94 6.94L5.52 5.52M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'); // Sun
-            }
-        }
-    </script>
-
-    <!-- ─── Full-screen Matriz view ─────────────────────────────────────────── -->
+    <!-- Motor, desenho, login e a aplicação -->
+    <script src="mytrees.js?v=3.20"></script>
+    <script src="visualization.js?v=3.20"></script>
+    <script src="auth.js?v=3.20"></script>
+    <script src="app.js?v=3.20" defer></script>
+
+    <!-- ─── Aba Matriz ──────────────────────────────────────────────────────── -->
     <section class="fullscreen-view" id="view-matriz" style="padding: 0; overflow: hidden;">
         <div class="mx-layout">
             <!-- Barra lateral: entrada e geração -->
@@ -3152,8 +851,14 @@
                         <p class="view-sub" id="mx-subtitle"></p>
                     </div>
                     <div class="mx-actions">
+                        <div class="mx-zoom" role="group" aria-label="Zoom da matriz" title="Zoom da matriz (também Ctrl + roda do mouse)">
+                            <button id="mx-zoom-out" class="btn btn-secondary btn-sm" onclick="mxZoom(-1)" aria-label="Diminuir">−</button>
+                            <button id="mx-zoom-level" class="btn btn-secondary btn-sm mx-zoom-level" onclick="mxZoom(0)" title="Voltar ao tamanho padrão (100%)">100%</button>
+                            <button id="mx-zoom-in" class="btn btn-secondary btn-sm" onclick="mxZoom(1)" aria-label="Aumentar">+</button>
+                        </div>
                         <button id="btn-edit-matrix" class="btn btn-secondary btn-sm mx-edit-btn" onclick="toggleMatrixEdit()" disabled><span>Editar</span></button>
                         <button id="btn-sync-matrix" class="btn btn-primary btn-sm" onclick="syncMatrixAndRecalculate()" disabled>Gerar árvore com esta matriz</button>
+                        <button id="btn-char-list" class="btn btn-secondary btn-sm" onclick="toggleCharPanel()" aria-controls="ch-panel" aria-expanded="false" title="Nomes e estados dos caracteres, e a distribuição dos estados">Lista de caracteres</button>
                         <div class="mx-export" id="mx-export">
                             <span class="mx-export-label">Exportar</span>
                             <div id="mx-export-buttons" class="mx-export-buttons"></div>
@@ -3182,11 +887,39 @@
                     </div>
                     <div class="mx-legend" id="mx-legend" hidden></div>
                 </div>
+
             </section>
+
+                <!-- Caracteres: lista (nomes/estados) e distribuição -->
+                <aside class="mx-panel ch-panel ch-drawer" id="ch-panel" role="dialog" aria-label="Lista de caracteres" hidden>
+                    <div class="ch-head">
+                        <div class="ch-head-info">
+                            <h3 class="ch-title">Caracteres</h3>
+                            <p class="view-sub" id="ch-sub"></p>
+                        </div>
+                        <div class="mx-segmented ch-tabs" role="tablist" aria-label="Visualização dos caracteres">
+                            <button type="button" class="active" data-chtab="list" role="tab" aria-selected="true" onclick="setCharTab('list')">Lista</button>
+                            <button type="button" data-chtab="dist" role="tab" aria-selected="false" onclick="setCharTab('dist')">Distribuição</button>
+                        </div>
+                        <div class="ch-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleCharImport()" title="Colar a lista de caracteres (texto, NEXUS CHARSTATELABELS ou xread cnames)">Colar lista</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="exportCharList()" title="Baixar a lista de caracteres em texto">Exportar lista</button>
+                            <button type="button" class="btn btn-secondary btn-sm ch-close" onclick="toggleCharPanel(false)" title="Fechar (Esc)" aria-label="Fechar lista de caracteres">&times;</button>
+                        </div>
+                    </div>
+                    <div class="ch-import" id="ch-import" hidden>
+                        <textarea id="ch-import-text" spellcheck="false" placeholder="1. Asa: (0) ausente; (1) presente&#10;2. Cor do corpo: 0 preta, 1 amarela, 2 vermelha&#10;3. Tarso: 0 curto; 1 longo&#10;&#10;Também aceita um bloco NEXUS (CHARSTATELABELS) ou xread (cnames)."></textarea>
+                        <div class="ch-import-row">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="importCharList()">Ler lista</button>
+                            <span class="ch-import-msg" id="ch-import-msg" role="status" aria-live="polite"></span>
+                        </div>
+                    </div>
+                    <div class="ch-body" id="ch-body"></div>
+                </aside>
         </div>
     </section>
 
-    <!-- ─── Full-screen Estatísticas view ───────────────────────────────────── -->
+    <!-- ─── Aba Estatísticas ────────────────────────────────────────────────── -->
     <section class="fullscreen-view" id="view-estatisticas">
         <div class="fullscreen-inner">
             <h2 class="view-title">Estatísticas &amp; Frequências</h2>
@@ -3217,6 +950,9 @@
                     <label>Pontuações de Otimização</label>
                     <div class="stat-card-body">
                         <div id="div-parsimony">Parsimônia (Fitch): <span class="highlight" id="stat-parsimony-score">-</span></div>
+                        <div id="div-mpt" style="display:none" title="Árvores igualmente parcimoniosas encontradas (já colapsadas)">Árvores mais parcimoniosas: <span class="highlight" id="stat-mpt">-</span>
+                            <button type="button" class="btn btn-secondary btn-sm btn-auto stat-inline-btn" id="btn-download-mpts" onclick="downloadMPTs()">Baixar todas (.tre)</button></div>
+                        <div id="div-bremer" style="display:none" title="Suporte de Bremer: passos extras para perder cada clado">Suporte de Bremer: <span class="highlight" id="stat-bremer">-</span></div>
                         <div id="div-consistency">Índice de Consistência (CI): <span class="highlight" id="stat-ci-score">-</span></div>
                         <div id="div-retention">Índice de Retenção (RI): <span class="highlight" id="stat-ri-score">-</span></div>
                         <div id="div-rc">Consistência Reescalonada (RC): <span class="highlight" id="stat-rc-score">-</span></div>
@@ -3225,6 +961,7 @@
                         <div id="div-likelihood">Verossimilhança (lnL): <span class="highlight" id="stat-likelihood-score">-</span></div>
                         <div id="div-ml-model" title="Modelo usado na verossimilhança, com os parâmetros estimados (ramos e parâmetros otimizados na topologia final)">Modelo da lnL: <span class="highlight" id="stat-ml-model">-</span></div>
                         <div id="div-ic" title="Critérios de informação: menor valor = melhor ajuste, penalizando o nº de parâmetros">AIC / AICc / BIC: <span class="highlight" id="stat-ic-score">-</span></div>
+                        <div id="div-bayes" style="display:none" title="Resumo da MCMC: gerações, amostras após o burn-in, ASDSF entre as 2 corridas e lnL média da posterior">MCMC (Bayesiana): <span class="highlight" id="stat-bayes">-</span></div>
                         <div id="div-dist-fit">Ajuste às distâncias: <span class="highlight" id="stat-dist-fit">-</span></div>
                     </div>
                 </div>
@@ -3235,100 +972,26 @@
                         <span class="muted-note">Rode a análise com bootstrap para ver o suporte de cada clado.</span>
                     </div>
                 </div>
+
+                <div class="stat-card bayes-diag-card" id="card-bayes-diag" style="display:none">
+                    <label>Diagnóstico da MCMC (Bayesiana)</label>
+                    <div class="bayes-diag" id="bayes-diag"></div>
+                </div>
             </div>
         </div>
     </section>
 
-    <!-- ─── Full-screen IA view ───────────────────────────────────────────── -->
+    <!-- ─── Aba IA ──────────────────────────────────────────────────────────── -->
     <section class="fullscreen-view" id="view-ia" style="padding: 0; overflow: hidden;">
         <div class="ia-layout">
             
-            <!-- Sidebar Controls (PubMed) -->
-            <section class="sidebar" style="border-right: 1px solid var(--border-light); display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;">
-                <style>
-                    #view-ia .sidebar > * { flex-shrink: 0; }
-
-                    /* ── Período (dentro da busca manual) ── */
-                    .lit-range { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
-                    .lit-range span { font-size: 12px; color: rgba(255, 255, 255, 0.75); }
-                    .lit-range input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
-                    .lit-range input::-webkit-outer-spin-button, .lit-range input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-                    .lit-range-msg { font-size: 11.5px; color: #ffd38a; }
-                    .lit-range-msg:empty { display: none; }
-                    /* ── Bibliografia ── */
-                    .lit-section { flex: 1 1 auto !important; min-height: 260px; display: flex; flex-direction: column; overflow: hidden; }
-                    .lit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 10px 20px; flex-shrink: 0; }
-                    .lit-head h3 { margin: 0; font: 600 13px var(--font-heading); letter-spacing: .03em; color: #ffffff; }
-                    .lit-search-btn {
-                        width: 30px; height: 30px; padding: 0;
-                        display: grid; place-items: center;
-                        border: 1px solid transparent; border-radius: 6px;
-                        background: transparent; color: rgba(255, 255, 255, 0.85);
-                        cursor: pointer;
-                        transition: background-color .12s ease, color .12s ease, border-color .12s ease;
-                    }
-                    .lit-search-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-                    .lit-search-btn:focus-visible { outline: none; border-color: rgba(255, 255, 255, 0.7); }
-                    .lit-search-btn.active { background: #ffffff; color: var(--panel-green); }
-                    html[data-theme='dark'] .lit-head h3 { color: var(--text-primary); }
-                    html[data-theme='dark'] .lit-search-btn { color: var(--text-secondary); }
-                    html[data-theme='dark'] .lit-search-btn.active { background: var(--accent-teal); color: #ffffff; }
-
-                    .lit-search { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 20px 14px; }
-                    .lit-search input { width: 100%; }
-                    .lit-search-row { display: flex; gap: 8px; }
-                    .lit-search-row select { min-width: 0; }
-                    #lit-period-select { width: 100%; }
-                    #pubmed-limit-select { flex: 1 1 auto; width: auto; }
-                    #view-ia button.lit-search-go { flex: 0 0 auto; width: auto; padding: 8px 20px; }
-                    .lit-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 20px 10px; }
-                    .lit-body .input-helper { font-size: 12.5px; margin-bottom: 12px; flex-shrink: 0; }
-                    #pubmed-results { min-height: 0; }
-                </style>
-
-                <!-- Bibliografia -->
-                <div class="lit-section" id="lit-section">
-                    <div class="lit-head">
-                        <h3>Bibliografia Sugerida</h3>
-                        <button type="button" class="lit-search-btn" id="lit-search-btn" onclick="toggleLitSearch()" title="Buscar artigos" aria-label="Buscar artigos" aria-expanded="false" aria-controls="lit-search">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20.5" y1="20.5" x2="16" y2="16"></line></svg>
-                        </button>
-                    </div>
-                    <div class="lit-search" id="lit-search" hidden>
-                        <input type="text" id="pubmed-search-input" placeholder="Termos específicos..." onkeydown="if(event.key === 'Enter') executePubMedSearch(); if(event.key === 'Escape') toggleLitSearch(false);">
-                        <select id="lit-period-select" title="Período de publicação" aria-label="Período de publicação" onchange="onLitPeriodChange()"></select>
-                        <div class="lit-range" id="lit-range" hidden>
-                            <input type="number" id="lit-year-from" inputmode="numeric" placeholder="De" aria-label="Ano inicial" onkeydown="if(event.key==='Enter') executePubMedSearch()">
-                            <span>até</span>
-                            <input type="number" id="lit-year-to" inputmode="numeric" placeholder="Até" aria-label="Ano final" onkeydown="if(event.key==='Enter') executePubMedSearch()">
-                        </div>
-                        <div class="lit-range-msg" id="lit-range-msg" role="status" aria-live="polite"></div>
-                        <div class="lit-search-row">
-                            <select id="pubmed-limit-select" title="Quantidade de artigos" aria-label="Quantidade de artigos">
-                                <option value="5">5 artigos</option>
-                                <option value="10" selected>10 artigos</option>
-                                <option value="20">20 artigos</option>
-                                <option value="50">50 artigos</option>
-                            </select>
-                            <button class="btn btn-primary lit-search-go" onclick="executePubMedSearch()">Buscar</button>
-                        </div>
-                    </div>
-                    <div class="lit-body">
-                        <p class="input-helper">Artigos do OpenAlex (todas as áreas da ciência) relacionados aos táxons e aos temas da análise.</p>
-                        <div id="pubmed-loading" style="display:none; text-align: center; color: var(--text-muted); margin-bottom: 15px; font-weight: 500; flex-shrink: 0;">Analisando dados e buscando literatura...</div>
-                        <div id="pubmed-results" style="display: flex; flex-direction: column; gap: 15px; overflow-y: auto; flex-grow: 1; padding-right: 5px;">
-                            <div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 12px; font-style: italic;">
-                                Use a lupa acima para buscar ou clique em "Analisar Resultados" no chat para ver artigos sugeridos.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Main Viewport for IA Chat -->
+            <!-- Conversa -->
             <section class="viewport-container" style="padding: 24px; overflow: hidden; background: var(--bg-primary); display: flex; flex-direction: column;">
                 <div class="view-head" style="margin-bottom: 16px; flex-shrink: 0;">
                     <h2 class="view-title" style="margin: 0;">Inteligência Artificial Interativa</h2>
+                    <label class="ai-provider" for="ai-provider" hidden>Modelo
+                        <select id="ai-provider" onchange="localStorage.setItem('mytrees_ai_provider', this.value)"></select>
+                    </label>
                 </div>
                 
                 <div class="chat-container">
@@ -3337,13 +1000,13 @@
                             <strong>Assistente MyTrees:</strong> Olá! Clique no botão abaixo para eu gerar uma interpretação completa da sua filogenia, ou digite uma pergunta específica na caixa de texto.
                         </div>
                     </div>
-                    <div id="gemini-loading" style="display:none; flex-shrink: 0; color: var(--accent-teal); font-weight: bold; margin-bottom: 10px;">A IA está pensando... isso pode levar alguns segundos.</div>
+                    <div id="ai-loading" style="display:none; flex-shrink: 0; color: var(--accent-teal); font-weight: bold; margin-bottom: 10px;">A IA está pensando... isso pode levar até 1 minuto.</div>
                     <div class="chat-composer">
                         <label for="chat-input-text" class="sr-only">Pergunta para a IA</label>
                         <textarea id="chat-input-text" rows="2" placeholder="Pergunte sobre a evolução, a topologia ou os agrupamentos de espécies..."></textarea>
                         <div class="chat-composer-bar">
                             <span class="chat-hint">Ctrl+Enter para enviar</span>
-                            <button class="btn btn-secondary" onclick="askGeminiInterpretation(true)" id="btn-ask-ia">Analisar Resultados</button>
+                            <button class="btn btn-secondary" onclick="askAiInterpretation(true)" id="btn-ask-ia">Analisar Resultados</button>
                             <button class="btn btn-primary" onclick="sendChatMessage()" id="btn-send-chat">Enviar</button>
                         </div>
                     </div>
@@ -3404,18 +1067,31 @@ Gorila,0.124,0.118,0</pre>
             <li><strong>UPGMA / WPGMA</strong>: agrupamento, assumem relógio molecular.</li>
             <li><strong>Fitch-Margoliash</strong>: mínimos quadrados ponderados (como o PHYLIP), com busca NNI.</li>
             <li><strong>Evolução Mínima</strong>: evolução mínima balanceada (como o FastME), com busca NNI.</li>
-            <li><strong>Máxima Parcimônia</strong>: Fitch/Hartigan com busca TBR e ratchet (como o TNT); ambíguos e polimorfismos contam como conjuntos de estados.</li>
+            <li><strong>Inferência Bayesiana</strong>: MCMC de Metropolis-Hastings como o MrBayes, com a mesma verossimilhança da ML (JC69 a GTR ou Mk/Mkv, +G4 opcional). Roda várias corridas independentes em paralelo (uma por núcleo), com movimentos de ramo, NNI de Gibbs e SPR local e global, e MC³ opcional. A análise fica em segundo plano: o progresso e o ASDSF aparecem sobre a árvore, ela para sozinha quando os critérios de convergência são atingidos (ASDSF abaixo do alvo, 0,01 por padrão; PSRF ≤ 1,02 e ESS ≥ 200 em todos os parâmetros) e pode ser parada a qualquer momento. A parada automática é uma heurística: confira o traço da lnL no diagnóstico. O resultado é o consenso de maioria, com 25% de burn-in, e o suporte de cada clado é a <strong>probabilidade posterior</strong> (0 a 1). ASDSF abaixo de 0,01 indica boa convergência; acima de 0,05, os valores são provisórios.</li>
+            <li><strong>Máxima Parcimônia</strong>: Fitch/Hartigan com busca TBR e ratchet; ambíguos e polimorfismos contam como conjuntos de estados.</li>
             <li><strong>Máxima Verossimilhança</strong>: modelos JC69 a GTR (DNA) ou Mk/Mkv (morfologia), +G4 opcional, busca NNI e suporte SH-aLRT (como PhyML e IQ-TREE).</li>
           </ul>
-          <p>MP e ML precisam de sequências; com uma matriz pronta, caem para NJ. As estatísticas mostram CI, RI, RC e HI (como PAUP* e TNT) e a lnL com AIC e BIC.</p>
+          <p>Bayesiana, MP e ML precisam de sequências ou caracteres; com uma matriz de distâncias pronta, caem para NJ. As estatísticas mostram CI, RI, RC e HI (como PAUP*) e a lnL com AIC e BIC.</p>
 
           <h3>Bootstrap</h3>
           <p>Reamostra as colunas do alinhamento (100, 500 ou 1000 vezes) e anota o suporte de cada ramo. Cada réplica é analisada com o mesmo método da árvore e exige o servidor. Na ML o suporte é o SH-aLRT, calculado com o mesmo nº de réplicas (RELL). Para ver os números, ligue "Valores de Bootstrap" na customização.</p>
 
+          <h3>Raiz</h3>
+          <p>NJ, FM, ME, ML e parcimônia calculam árvores <strong>sem raiz</strong>: com modelos reversíveis e caracteres sem direção, a posição da raiz não altera o comprimento nem a verossimilhança. A raiz vem de fora dos dados: o <strong>outgroup</strong> (o mais comum) ou o ponto médio. Só o UPGMA e o WPGMA, que supõem relógio molecular, dão uma raiz própria. Sem outgroup, a raiz desenhada é arbitrária.</p>
+          <p>Por isso, <strong>com o outgroup vazio a árvore aparece sem raiz</strong>: desenho radial, sem ponto de partida, e Newick exportado sem raiz (três ramos no nó central; no NEXUS, <code>[&amp;U]</code>). As mudanças de caracteres não aparecem nesse desenho, porque dizer de qual estado para qual exige raiz. Para enraizar depois, use "Ponto Médio" ou selecione um ramo e clique em "Reenraizar" (o desenho volta a ser retangular), ou informe o outgroup e construa de novo. UPGMA, WPGMA e um Newick colado com raiz de dois ramos já abrem enraizados. O botão de desenho radial mostra qualquer árvore sem raiz.</p>
+
+          <h3>Parcimônia: consenso e Bremer</h3>
+          <p>Depois da busca, o MyTrees rearranja (TBR) as árvores mais curtas e guarda todas as de mesmo comprimento, já colapsando ramos de comprimento zero. O número de <strong>árvores mais parcimoniosas</strong> aparece em Estatísticas, onde também dá para baixar todas (.tre). A árvore desenhada é o <strong>consenso estrito</strong> (clados presentes em todas) ou o de <strong>maioria</strong> (clados em mais de 50% delas, ou no mínimo escolhido); no de maioria a frequência de cada clado aparece acima do ramo quando não há bootstrap.</p>
+          <p>O <strong>suporte de Bremer</strong> é o número de passos extras necessários para perder cada clado do consenso estrito. É obtido por busca de árvores subótimas (TBR a partir das árvores mais curtas e busca com restrição negativa, com ratchet). Se o tempo acabar, os valores são limites superiores. Aparece abaixo dos ramos (cor própria na customização).</p>
+
+          <h3>Caracteres</h3>
+          <p>Na aba Matriz, o botão <strong>Lista de caracteres</strong> (ao lado de "Gerar árvore com esta matriz") abre um painel com a <strong>lista</strong> (nome de cada caractere e dos estados 0, 1, 2...) e a <strong>distribuição</strong> (quantos táxons têm cada estado, CI de cada caractere e histograma do CI). A lista pode ser digitada, colada (uma linha por caractere, por exemplo "1. Asa: (0) ausente; (1) presente") ou lida do arquivo (NEXUS <code>CHARSTATELABELS</code> ou xread <code>cnames</code>), e vai junto nos exports NEXUS e xread.</p>
+          <p>Ao construir a árvore a partir de uma matriz de caracteres, cada caractere é otimizado na árvore (todas as reconstruções mais parcimoniosas). Em "Valores na árvore", seção Caracteres, dá para mostrar as <strong>mudanças nos ramos</strong>, como no WinClada: círculo preto = caractere sem homoplasia, branco = homoplástico, cinza = mudança ambígua; número acima = caractere, abaixo = estado derivado. Também dá para <strong>colorir os ramos</strong> pelos estados de um caractere. Como as mudanças dependem da raiz, reenraizar na tela as remove: informe o outgroup e construa de novo. A IA recebe a lista de caracteres e as sinapomorfias de cada clado para descrever a árvore.</p>
+
           <h3>As abas</h3>
           <ul>
             <li><strong>Workspace</strong>: dados de entrada e a árvore.</li>
-            <li><strong>Matriz</strong>: mapa de distâncias (heatmap), com export CSV/PHYLIP/NEXUS.</li>
+            <li><strong>Matriz</strong>: mapa de distâncias (heatmap) ou matriz de caracteres, com export CSV/PHYLIP/NEXUS, e o painel de caracteres (lista e distribuição).</li>
             <li><strong>Estatísticas</strong>: frequências de bases, comprimento de ramos, profundidade.</li>
             <li><strong>Customização</strong>: aparência da árvore, ao lado da própria árvore.</li>
           </ul>
@@ -3445,32 +1121,5 @@ Gorila,0.124,0.118,0</pre>
       </div>
     </div>
 
-    <script>
-        // Métodos & Modelos: o texto de ajuda de cada campo vira um "?" ao lado
-        // do rótulo, e o texto só aparece ao passar o cursor (ou focar pelo teclado).
-        (function initHelpTips() {
-            const anchor = document.getElementById('group-model');
-            const section = anchor && anchor.closest('.accordion-content');
-            if (!section) return;
-            section.querySelectorAll('.form-group').forEach((group, i) => {
-                const helper = group.querySelector(':scope > .input-helper');
-                const label = group.querySelector(':scope > label');
-                if (!helper || !label) return;
-                if (!helper.id) helper.id = 'help-tip-' + i;
-                const row = document.createElement('div');
-                row.className = 'label-row';
-                label.replaceWith(row);
-                const tip = document.createElement('button');
-                tip.type = 'button';
-                tip.className = 'help-tip';
-                tip.textContent = '?';
-                tip.setAttribute('aria-label', 'Mais informações');
-                tip.setAttribute('aria-describedby', helper.id);
-                helper.classList.add('help-pop');
-                helper.setAttribute('role', 'tooltip');
-                row.append(label, tip, helper);
-            });
-        })();
-    </script>
 </body>
 </html>

@@ -1,33 +1,27 @@
-"""
-ml_engine.py — Máxima Verossimilhança (ML) em Python puro (sem numpy)
-=====================================================================
+"""Máxima Verossimilhança em Python puro, no estilo de PhyML/IQ-TREE.
 
-Segue o que fazem PhyML, IQ-TREE e RAxML-NG, em escala menor:
-
-* Modelos de nucleotídeos da família GTR: JC69, K2P, F84, TN93 e GTR
-  (frequências empíricas quando o modelo as usa). P(t) por decomposição
-  espectral da matriz simétrica  Π^½ Q Π^-½  (Jacobi).
-* Dados morfológicos: Mk (Lewis 2001); Mkv com correção de averiguação
-  (+ASC) quando a matriz não tem caracteres constantes, como é o comum.
-* Variação de taxa entre sítios +G4: gama discreta com 4 categorias de
-  média igual (Yang 1994), α estimado.
-* Algoritmo de poda de Felsenstein com padrões de sítio comprimidos,
-  reescalonamento contra underflow e verossimilhanças parciais direcionais.
-* Comprimentos de ramo por Newton–Raphson (derivadas analíticas na base
-  espectral); parâmetros do modelo por Brent em escala log.
-* Busca de topologia por NNI a partir de BIONJ (como o PhyML), aplicando
-  várias trocas compatíveis por rodada (como o IQ-TREE).
-* Suporte SH-aLRT (Guindon et al. 2010) com réplicas RELL, no mesmo
-  formato do IQ-TREE (porcentagem).
-* lnL, AIC, AICc e BIC (k = ramos + parâmetros livres do modelo).
+* Nucleotídeos: JC69, K2P, F84, TN93 e GTR; P(t) pela decomposição espectral
+  de Π^½ Q Π^-½ (Jacobi). Morfologia: Mk (Lewis 2001), ou Mkv (+ASC) quando a
+  matriz não tem caracteres constantes.
+* +G4: gama discreta de 4 categorias com média igual (Yang 1994).
+* Poda de Felsenstein com padrões comprimidos, reescalonamento contra
+  underflow e parciais direcionais; ramos por Newton–Raphson e parâmetros do
+  modelo por Brent em escala log.
+* Busca NNI a partir do BIONJ, com várias trocas compatíveis por rodada.
+* Suporte SH-aLRT (Guindon et al. 2010) com réplicas RELL.
 """
 
 import math
 import random
-import sys
 import time
 from operator import mul
 from typing import Any, Dict, List, Optional, Tuple
+
+from .distance_trees import bionj, from_unrooted, to_unrooted
+from .distances import compute_distance_matrix, looks_nucleotide
+from .parsimony import fitch_state_set
+from .rooting import reroot
+from .tree import TreeNode, attach_split_values
 
 SCALE_EXP = 256
 SCALE = 2.0 ** SCALE_EXP
@@ -36,7 +30,6 @@ LOG_SCALE = SCALE_EXP * math.log(2.0)
 MIN_BL = 1e-6
 MAX_BL = 10.0
 DNA_STATES = 'ACGT'
-TS_PAIRS = {(0, 2), (1, 3)}          # A↔G, C↔T
 
 
 # ─── Álgebra ─────────────────────────────────────────────────────────────────
@@ -285,6 +278,7 @@ class SubstModel:
                 m = 0.5 * (B[i][j] + B[j][i])
                 B[i][j] = B[j][i] = m
         lam, U = _jacobi_eigen(B)
+        self._pcache = {}                               # P(t) por comprimento
         self.lam = [min(0.0, l) for l in lam]
         # P(t) = V diag(e^{λt}) W ;  V = Π^-½ U ,  W = Uᵀ Π^½
         self.V = [[U[i][k] / sq[i] for k in range(K)] for i in range(K)]
@@ -300,6 +294,15 @@ class SubstModel:
             self.rates = [1.0]
 
     def pmat(self, t: float) -> List[List[float]]:
+        P = self._pcache.get(t)
+        if P is not None:
+            return P
+        if len(self._pcache) > 20000:
+            self._pcache.clear()
+        P = self._pcache[t] = self._pmat(t)
+        return P
+
+    def _pmat(self, t: float) -> List[List[float]]:
         K, V, W = self.K, self.V, self.W
         E = [math.exp(l * t) for l in self.lam]
         P = []
@@ -321,13 +324,12 @@ class PatternData:
     """Padrões de sítio comprimidos e vetores das folhas."""
 
     def __init__(self, seqs: Dict[str, str], taxa: List[str]):
-        import mytrees as _mt
         self.taxa = taxa
         n = len(taxa)
         L = max((len(seqs[t]) for t in taxa), default=0)
         rows = [seqs[t].upper().ljust(L, '-')[:L] for t in taxa]
-        self.nucleotide = _mt.looks_nucleotide(rows)
-        cells = [[_mt._fitch_state_set(r[j], self.nucleotide) for j in range(L)] for r in rows]
+        self.nucleotide = looks_nucleotide(rows)
+        cells = [[fitch_state_set(c, self.nucleotide) for c in r] for r in rows]
         if self.nucleotide:
             states = list(DNA_STATES)
         else:
@@ -396,8 +398,6 @@ class LikelihoodTree:
         C = model.ncat
         self.tip_partials = [([tips] * C, None) for tips in data.tips]
         self.n_eval = 0
-        if sys.getrecursionlimit() < 10000:
-            sys.setrecursionlimit(10000)
 
     # ── utilidades ──
     def L(self, a, b):
@@ -430,6 +430,24 @@ class LikelihoodTree:
                                    (q0 * y0 + q1 * y1 + q2 * y2 + q3 * y3)
                                    for x0, x1, x2, x3, y0, y1, y2, y3
                                    in zip(a0, a1, a2, a3, b0, b1, b2, b3)])
+            elif K == 3:
+                a0, a1, a2 = Ac
+                b0, b1, b2 = Bc
+                planes = []
+                for i in range(3):
+                    p0, p1, p2 = PA[i]
+                    q0, q1, q2 = PB[i]
+                    planes.append([(p0 * x0 + p1 * x1 + p2 * x2) * (q0 * y0 + q1 * y1 + q2 * y2)
+                                   for x0, x1, x2, y0, y1, y2 in zip(a0, a1, a2, b0, b1, b2)])
+            elif K == 2:
+                a0, a1 = Ac
+                b0, b1 = Bc
+                planes = []
+                for i in range(2):
+                    p0, p1 = PA[i]
+                    q0, q1 = PB[i]
+                    planes.append([(p0 * x0 + p1 * x1) * (q0 * y0 + q1 * y1)
+                                   for x0, x1, y0, y1 in zip(a0, a1, b0, b1)])
             else:
                 planes = [[x * y for x, y in zip(_mv(PA[i], Ac), _mv(PB[i], Bc))] for i in range(K)]
             out.append(planes)
@@ -455,18 +473,25 @@ class LikelihoodTree:
 
     def cl(self, v, u):
         """Verossimilhança parcial do lado de v quando o ramo v–u é cortado."""
-        key = (v, u)
-        r = self.memo.get(key)
-        if r is not None:
-            return r
-        if v < self.n:
-            r = self.tip_partials[v]
-        else:
-            w1, w2 = [w for w in self.adj[v] if w != u]
-            r = self._combine(self.cl(w1, v), self.L(v, w1), self.cl(w2, v), self.L(v, w2))
-            self.n_eval += 1
-        self.memo[key] = r
-        return r
+        memo = self.memo
+        stack = [(v, u)]
+        while stack:
+            a, b = stack[-1]
+            if (a, b) in memo:
+                stack.pop()
+            elif a < self.n:
+                memo[(a, b)] = self.tip_partials[a]
+                stack.pop()
+            else:
+                w1, w2 = [w for w in self.adj[a] if w != b]
+                pending = [(w, a) for w in (w1, w2) if (w, a) not in memo]
+                if pending:
+                    stack.extend(pending)
+                    continue
+                stack.pop()
+                memo[(a, b)] = self._combine(memo[(w1, a)], self.L(a, w1), memo[(w2, a)], self.L(a, w2))
+                self.n_eval += 1
+        return memo[(v, u)]
 
     # ── um ramo ──
     def edge_eval(self, A, B):
@@ -521,10 +546,9 @@ class LikelihoodTree:
         return f
 
     def edge_site_loglik(self, ev, t: float) -> List[float]:
-        rows, dummy, lamr, const = ev
+        rows, _, lamr, _ = ev
         E = [math.exp(l * t) for l in lamr]
-        out = [math.log(max(sum(map(mul, row, E)), 1e-300)) for row in rows]
-        return out
+        return [math.log(max(sum(map(mul, row, E)), 1e-300)) for row in rows]
 
     def _site_scale(self, A, B):
         sa, sb = A[1], B[1]
@@ -544,7 +568,7 @@ class LikelihoodTree:
         sc = self._site_scale(A, B)
         if sc is not None:
             sl = [x - LOG_SCALE * s for x, s in zip(sl, sc)]
-        rows, dummy, lamr, const = ev
+        _, dummy, lamr, _ = ev
         if dummy:
             E = [math.exp(l * t) for l in lamr]
             D = sum(sum(map(mul, row, E)) for row in dummy)
@@ -638,7 +662,7 @@ class LikelihoodTree:
         visit(self.adj[0][0], 0)
         self.invalidate()
 
-    def optimize_branches(self, max_passes: int = 6, tol: float = 0.01, deadline: float = None) -> float:
+    def optimize_branches(self, max_passes: int = 6, tol: float = 0.01, deadline: Optional[float] = None) -> float:
         lnl = self.loglik()
         for _ in range(max_passes):
             self.branch_pass()
@@ -682,7 +706,7 @@ class LikelihoodTree:
                 setp(cur)
         return best
 
-    def optimize_all(self, rounds: int = 10, deadline: float = None) -> float:
+    def optimize_all(self, rounds: int = 10, deadline: Optional[float] = None) -> float:
         lnl = self.optimize_branches(deadline=deadline)
         for _ in range(rounds):
             if deadline and time.time() > deadline:
@@ -818,7 +842,7 @@ class LikelihoodTree:
             ev0 = self.edge_eval(A, B)
             t0, _ = self.optimize_edge(ev0, self.L(u, v))
             sl = [self.site_loglik(A, B, ev0, t0)]
-            for f, which, t, X, Y, ev in self._nni_alternatives(u, v):
+            for _, _, t, X, Y, ev in self._nni_alternatives(u, v):
                 sl.append(self.site_loglik(X, Y, ev, t))
             lh = [sum(map(mul, s, w)) for s in sl]
             alrt = lh[0] - max(lh[1], lh[2])
@@ -858,7 +882,7 @@ class LikelihoodTree:
         return s
 
 
-# ─── Interface usada pelo app ────────────────────────────────────────────────
+# ─── Árvore de máxima verossimilhança ────────────────────────────────────────
 
 ML_MODEL_MAP = {
     'JC69': 'JC69', 'JC': 'JC69', 'none': 'JC69', 'hamming': 'JC69', 'p-distance': 'JC69',
@@ -908,33 +932,13 @@ def _star_or_pair(n: int):
     return adj, {(0, 3): 0.1, (1, 3): 0.1, (2, 3): 0.1}
 
 
-def _attach_values(tree, taxa: List[str], values: Dict[frozenset, float], key: str = 'support'):
-    idx = {t: i for i, t in enumerate(taxa)}
-    full = frozenset(range(len(taxa)))
-
-    def rec(node):
-        if node.is_leaf():
-            i = idx.get(node.name)
-            return frozenset([i]) if i is not None else frozenset()
-        s = frozenset().union(*[rec(c) for c in node.children])
-        node.metadata.pop(key, None)
-        if node.parent is not None:
-            k = full - s if 0 in s else s
-            if k in values:
-                node.metadata[key] = round(values[k])
-        return s
-
-    rec(tree)
-
-
-def ml_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False,
+def maximum_likelihood_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False,
             sh_alrt_reps: int = 0, outgroup: Optional[str] = None,
-            time_limit: float = 150.0, seed: Optional[int] = None):
+            time_limit: float = 150.0, seed: Optional[int] = None) -> TreeNode:
     """Árvore de máxima verossimilhança: BIONJ → otimização → NNI → SH-aLRT."""
-    import mytrees as _mt
     t_start = time.time()
     deadline = t_start + time_limit
-    taxa = list(seqs.keys())
+    taxa = list(seqs)
     n = len(taxa)
     data = PatternData(seqs, taxa)
     mname = resolve_model(model, data.nucleotide)
@@ -943,9 +947,8 @@ def ml_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False,
     if n <= 3:
         adj, length = _star_or_pair(n)
     else:
-        d_taxa, d_mat, _ = _mt.compute_distance_matrix(seqs, _START_DIST[mname])
-        start = _mt.bionj(d_taxa, d_mat)
-        adj, length = _mt._to_unrooted(start, taxa)
+        d_taxa, d_mat, _ = compute_distance_matrix(seqs, _START_DIST[mname])
+        adj, length = to_unrooted(bionj(d_taxa, d_mat), taxa)
     for k in length:
         length[k] = min(MAX_BL, max(1e-3, length[k]))
 
@@ -964,15 +967,14 @@ def ml_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False,
     support = {}
     reps = int(sh_alrt_reps or 0)
     if reps > 0 and n > 3:
-        rng = random.Random(seed) if seed is not None else random.Random()
-        raw = lt.sh_alrt(reps, rng, deadline=deadline + 60)
+        raw = lt.sh_alrt(reps, random.Random(seed), deadline=deadline + 60)
         support = {lt.split_of(u, v): val for (u, v), val in raw.items()}
 
-    tree = _mt._from_unrooted(lt.adj, lt.length, taxa)
+    tree = from_unrooted(lt.adj, lt.length, taxa)
     if outgroup:
-        tree = _mt.reroot(tree, outgroup)
+        tree = reroot(tree, outgroup)
     if support:
-        _attach_values(tree, taxa, support)
+        attach_split_values(tree, taxa, {s: round(v) for s, v in support.items()}, 'support')
         tree.metadata['support_type'] = 'SH-aLRT'
         tree.metadata['sh_alrt_reps'] = reps
 
@@ -991,37 +993,3 @@ def ml_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False,
     if time.time() > deadline:
         tree.metadata['ml_note'] = 'Tempo limite atingido: a busca NNI parou antes de convergir.'
     return tree
-
-
-def evaluate_tree(seqs: Dict[str, str], tree, model: str = 'JC69', gamma: bool = False,
-                  time_limit: float = 30.0) -> Dict[str, Any]:
-    """lnL de uma topologia FIXA (de NJ, MP, ...) sob o modelo escolhido, com
-    comprimentos de ramo e parâmetros otimizados (como `iqtree -te`). Não
-    altera a árvore recebida."""
-    import mytrees as _mt
-    taxa = list(seqs.keys())
-    n = len(taxa)
-    names = {lf.name for lf in _mt._get_all_nodes(tree) if lf.is_leaf()}
-    if names != set(taxa) or n < 2:
-        return {}
-    data = PatternData(seqs, taxa)
-    mname = resolve_model(model, data.nucleotide)
-    sm = _make_model(data, mname, gamma)
-    if n <= 3:
-        adj, length = _star_or_pair(n)
-    else:
-        adj, length = _mt._to_unrooted(tree, taxa)
-    for k in length:
-        length[k] = min(MAX_BL, max(1e-3, length[k]))
-    lt = LikelihoodTree(data, sm, adj, length)
-    deadline = time.time() + time_limit
-    lnl = lt.optimize_all(deadline=deadline)
-    k = (2 * n - 3 if n > 2 else 1) + sm.free_params()
-    out = {
-        'log_likelihood': round(lnl, 4),
-        'ml_model': sm.label(data.asc),
-        'ml_params': _model_report(sm),
-        'ml_n_params': k,
-    }
-    out.update(_info_criteria(lnl, k, data.nsites))
-    return out

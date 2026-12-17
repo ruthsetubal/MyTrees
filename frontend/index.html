@@ -388,19 +388,13 @@
         .mx-grid .c.d { justify-content: center; color: #8a99a0; }
 
         /* vista IA */
-        .v-ai { display: grid; grid-template-columns: 1fr 260px; }
+        .v-ai { display: grid; grid-template-columns: 1fr; }
         .chat { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
         .bubble { max-width: 82%; padding: 11px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; }
         .bubble.show { opacity: 1; transform: none; }
         .bubble.user { align-self: flex-end; background: #2b9e9e; color: #fff; border-bottom-right-radius: 3px; }
         .bubble.ai { align-self: flex-start; background: #fff; border: 1px solid rgba(15,76,100,0.12); border-bottom-left-radius: 3px; min-height: 40px; }
         .bubble.ai strong { color: #2b9e9e; font-weight: 600; }
-        .lit { background: #006064; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; }
-        .lit h5 { font: 600 11px var(--sans); color: #fff; }
-        .lit .card { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; opacity: 0; transform: translateX(10px); transition: opacity .4s, transform .4s; }
-        .lit .card.show { opacity: 1; transform: none; }
-        .lit .card i { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.35); }
-        .lit .card i.s { width: 60%; background: rgba(255,255,255,0.2); }
 
         /* cursor */
         .cursor {
@@ -773,12 +767,6 @@
                                             <div class="bubble user" id="b-user">Interprete os clados desta árvore.</div>
                                             <div class="bubble ai" id="b-ai"></div>
                                         </div>
-                                        <div class="lit">
-                                            <h5>Bibliografia sugerida</h5>
-                                            <div class="card"><i></i><i></i><i class="s"></i></div>
-                                            <div class="card"><i></i><i></i><i class="s"></i></div>
-                                            <div class="card"><i></i><i></i><i class="s"></i></div>
-                                        </div>
                                     </div>
                                 </div>
 <svg class="cursor" id="cursor" viewBox="0 0 22 22"><path d="M3 2l15 8.2-6.6 1.5L8.6 18z" fill="#fff" stroke="#143038" stroke-width="1.4" stroke-linejoin="round"/></svg>
@@ -1104,7 +1092,7 @@
                 mModel: $('#m-model'), mMethod: $('#m-method'), mBoot: $('#m-boot'),
                 matrixV: $('#v-matrix'), treeV: $('#v-tree'), statsV: $('#v-stats'), aiV: $('#v-ai'),
                 svg: $('#tree-svg'), empty: $('#tree-empty'), status: $('#tree-status'), mxSub: $('#mx-sub'),
-                bUser: $('#b-user'), bAi: $('#b-ai'), cards: $$('.lit .card')
+                bUser: $('#b-user'), bAi: $('#b-ai')
             };
             const VIEWS = { matrix: el.matrixV, tree: el.treeV, stats: el.statsV, ai: el.aiV };
             const setView = v => {
@@ -1136,7 +1124,6 @@
             const setAI = on => {
                 el.bUser.classList.toggle('show', on); el.bAi.classList.toggle('show', on);
                 el.bAi.textContent = on ? AI_TEXT : '';
-                el.cards.forEach(c => c.classList.toggle('show', on));
             };
             // capítulos: 0 Dados → 1 Matriz → 2 Árvore → 3 Estatísticas → 4 IA
             function resetTo(n) {   // estado no início do capítulo n, sem animação
@@ -1242,7 +1229,6 @@
                     el.bAi.classList.add('show'); moveTo(el.bAi, .9, .9);
                     const words = AI_TEXT.split(' ');
                     for (let i = 1; i <= words.length; i++) { el.bAi.textContent = words.slice(0, i).join(' '); await w(70); }
-                    for (const c of el.cards) { c.classList.add('show'); await w(220); }
                 }
             }
 

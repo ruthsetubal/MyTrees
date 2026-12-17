@@ -9,10 +9,10 @@ O cálculo central é executado em um backend Python (Flask), complementado por 
 - Detecção automática de formatos de entrada: FASTA, PHYLIP, CSV e Newick.
 - Modelos de distância evolutiva: p-distância, JC69, K2P, F84 e LogDet.
 - Reconstrução filogenética rápida: UPGMA, WPGMA, Neighbor-Joining, Fitch-Margoliash, Evolução Mínima, Máxima Parcimônia e Máxima Verossimilhança.
-- Visualização e renderização vetorial (SVG) customizável: filograma, cladograma, layouts retangulares ou radiais, enraizamento (outgroup), rotação e colapso de clados.
+- Inferência Bayesiana por MCMC (Metropolis-Hastings, no estilo do MrBayes), com corridas independentes em paralelo, consenso de maioria com probabilidade posterior dos clados e diagnóstico de convergência no estilo do MrBayes e do Tracer (ASDSF, PSRF e ESS de cada parâmetro, intervalos de credibilidade de 95%, conjuntos de credibilidade de topologias e traço da lnL). Os passos dos movimentos se ajustam sozinhos (autotune, alvo de ~35% de aceitação); as priors são as mesmas do MrBayes 3.2.10 (ramos gama-Dirichlet por padrão, ou Exponencial(10); razões de taxa Dirichlet), e as estimativas foram conferidas contra o MrBayes nos mesmos dados; e há um modo "sem dados" que amostra só a prior e confere se a MCMC a reproduz (Nascimento, dos Reis & Yang 2017).
+- Visualização e renderização vetorial (SVG) customizável: filograma, cladograma, layouts retangulares, circulares ou radial (árvore sem raiz), enraizamento (outgroup ou ponto médio), rotação e colapso de clados.
 - Extração de métricas de otimização (Parsimônia, Log-Verossimilhança) e renderização de matrizes (Heatmaps).
 - Interpretação Topológica por Inteligência Artificial (Assistente MyTrees, via Groq com o modelo openai/gpt-oss-120b).
-- Sistema RAG (Retrieval-Augmented Generation) Automatizado: busca no OpenAlex (índice aberto com artigos de todas as áreas da ciência, com o Europe PMC como reserva) para recuperar literatura científica sugerida, baseada nos táxons da árvore gerada.
 
 ## Estrutura da Interface
 
@@ -21,12 +21,12 @@ A aplicação é dividida em quatro painéis principais:
 - Matriz: Processamento e edição da matriz de dados brutos ou matriz de distâncias.
 - Árvore: Viewport principal para construção, customização de estilo e exportação visual do cladograma.
 - Estatísticas: Apresentação de métricas matemáticas da árvore e frequências nucleotídicas da amostra.
-- IA: Painel analítico. O modelo computacional gera um laudo estrutural e fornece literatura científica recomendada na barra lateral em fluxo contínuo.
+- IA: Painel analítico. O modelo gera um laudo da topologia e responde perguntas sobre a árvore.
 
 ## Tecnologias Empregadas
 
-- Backend: Python 3.10+, Flask, Flask-Login, Flask-SQLAlchemy (SQLite) e Biopython. Integração externa via Groq SDK.
-- Frontend: HTML5, CSS3 (Glassmorphism/Arquitetura Dark Mode) e Vanilla JavaScript, com implementação de rotinas D3.js para renderização gráfica.
+- Backend: Python 3.10+, Flask, Flask-Login, Flask-SQLAlchemy (SQLite) e NumPy. Integração externa via Groq SDK. O motor filogenético é próprio e não usa Biopython; o NumPy só acelera a verossimilhança da inferência Bayesiana (sem ele, a Bayesiana usa o motor em Python puro, mais lento).
+- Frontend: HTML5, CSS3 (Glassmorphism/Arquitetura Dark Mode) e Vanilla JavaScript, com as árvores desenhadas diretamente em SVG (sem bibliotecas gráficas).
 
 ## Instalação e Execução
 
@@ -56,8 +56,10 @@ pip install -r backend/requirements.txt
 Crie um arquivo chamado `.env` na raiz do projeto e configure as chaves requeridas para a sessão e para a inferência neural:
 ```text
 SECRET_KEY=uma_chave_aleatoria_segura
+GEMINI_API_KEY=sua_chave_gemini_aqui
 GROQ_API_KEY=sua_chave_groq_aqui
 ```
+A IA aceita dois modelos, escolhidos na aba IA: **Gemma 4** pela API do Google AI Studio (`GEMINI_API_KEY`, gratuita em aistudio.google.com; usa `gemma-4-31b-it` e, se ele estiver sobrecarregado, `gemma-4-26b-a4b-it`) e **GPT-OSS 120B** pelo Groq (`GROQ_API_KEY`, console.groq.com). Basta uma das chaves. Nenhum modelo roda no computador: o processamento é feito na nuvem.
 
 5. Inicie a execução do servidor local:
 ```bash
@@ -71,9 +73,10 @@ Acesse `http://localhost:5000` no seu navegador de preferência. A interface cen
 Se você não deseja instalar Python ou qualquer dependência, pode utilizar o executável pré-compilado:
 
 1. Baixe a pasta `MyTrees/` da seção de Releases (ou peça ao desenvolvedor).
-2. Se desejar usar o módulo de Inteligência Artificial (Groq), crie um arquivo `.env` na mesma pasta do executável:
+2. Se desejar usar o módulo de Inteligência Artificial (Gemma ou Groq), crie um arquivo `.env` na mesma pasta do executável:
    ```text
    SECRET_KEY=uma_chave_aleatoria_segura
+   GEMINI_API_KEY=sua_chave_gemini_aqui
    GROQ_API_KEY=sua_chave_groq_aqui
    ```
 3. Execute `MyTrees.exe`. O servidor será iniciado automaticamente e o navegador abrirá em `http://localhost:5000`.
@@ -96,13 +99,26 @@ Se você deseja gerar um novo executável a partir do código-fonte:
 
 ```text
 backend/
-  app.py            # Servidor Flask, rotas HTTP e chamadas de API (LLM)
-  mytrees.py        # Motor matemático filogenético e parser
-  models.py         # Definições de banco de dados (SQLAlchemy)
-  auth.py           # Gerenciamento de sessões
+  app.py              # Servidor Flask, rotas da API e IA
+  auth.py, models.py  # Login e banco de usuários (SQLAlchemy)
+  mytrees/            # Motor filogenético próprio (Python; NumPy só na Bayesiana)
+    tree.py           #   árvore, Newick e bipartições
+    matrix.py         #   leitura de FASTA, PHYLIP, NEXUS, xread e tabelas
+    distances.py      #   p, Hamming, JC69, K2P, F84, TN93, LogDet
+    distance_trees.py #   UPGMA, WPGMA, NJ, BIONJ, Fitch-Margoliash, ME
+    parsimony.py      #   Fitch/Hartigan, TBR, ratchet, consenso, Bremer
+    likelihood.py     #   máxima verossimilhança e SH-aLRT
+    bayesian.py       #   inferência Bayesiana (MCMC, MC³, ASDSF, PSRF)
+    likelihood_np.py  #   verossimilhança vetorizada com NumPy (usada pela Bayesiana)
+    support.py        #   bootstrap
+    rooting.py        #   outgroup e enraizamento
+    characters.py     #   mapeamento dos caracteres na árvore
+    facts.py          #   fatos da topologia para a IA
 frontend/
-  index.html        # Página de aterrissagem (Landing Page)
-  app.html          # SPA (Single Page Application) Principal
-  visualization.js  # Manipulação vetorial e escalonamento
-  styles.css        # Sistema base de design CSS
+  index.html          # Página inicial
+  app.html, app.js    # Aplicação (Matriz, Árvore, Estatísticas, IA)
+  mytrees.js          # Motor simplificado do navegador (sem servidor)
+  visualization.js    # Desenho e edição da árvore em SVG
+  auth.js             # Login e cadastro
+  styles.css          # Estilos
 ```

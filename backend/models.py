@@ -37,19 +37,3 @@ class User(UserMixin, db.Model):
 
     def __repr__(self) -> str:
         return f'<User {self.username}>'
-
-
-# ─── Futuro: histórico de análises por usuário ───────────────────────────────
-# Quando quiser que cada conta salve suas árvores, descomente este modelo,
-# rode db.create_all() novamente (ou use Flask-Migrate) e crie as rotas.
-#
-# class Analysis(db.Model):
-#     __tablename__ = 'analyses'
-#     id = db.Column(db.Integer, primary_key=True)
-#     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
-#     name = db.Column(db.String(120))
-#     method = db.Column(db.String(16))
-#     model = db.Column(db.String(16))
-#     newick = db.Column(db.Text)
-#     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
-#     user = db.relationship('User', backref=db.backref('analyses', lazy=True))

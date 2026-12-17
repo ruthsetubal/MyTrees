@@ -1,8 +1,8 @@
 /**
- * MyTrees Visualization Engine
- * Desenha árvores filogenéticas em SVG (filograma, cladograma, inclinado e circular)
- * e oferece a edição no estilo do FigTree: selecionar ramos/clados, girar, colapsar,
- * reenraizar (no ramo ou pelo ponto médio), ordenar nós e estilizar ramos e rótulos.
+ * Desenho das árvores em SVG (filograma, cladograma, inclinado, circular e
+ * radial sem raiz) e
+ * edição interativa: selecionar ramos e clados, girar, colapsar, reenraizar
+ * (no ramo ou pelo ponto médio), ordenar nós e estilizar ramos e rótulos.
  */
 
 (function (window) {
@@ -10,8 +10,14 @@
 
     const NS = 'http://www.w3.org/2000/svg';
     const SELECT_COLOR = '#f06c53';
+    const SANS = "'IBM Plex Sans', Arial, sans-serif";
+    // tamanho natural da árvore; o zoom (X/Y) multiplica estes valores
+    const MAX_TIP_GAP = 34;       // px máximos entre duas pontas vizinhas
+    const MAX_TREE_W = 720;       // px máximos de ramos (sem contar os rótulos)
+    const MIN_CIRC_R = 210;       // raio mínimo das árvores circulares
+    const CIRC_R_PER_TIP = 18;    // o raio cresce com o número de pontas
 
-    // ─── Estado padrão de estilo (também usado por "Restaurar estilo padrão") ──
+    // Estilo padrão (também o de "Restaurar estilo padrão")
     function defaultStyleState() {
         return {
             backgroundColor: '#ffffff',
@@ -43,21 +49,58 @@
                 branchLengthColor: '#555555',
                 branchLengthSize: 9,
                 branchLengthFont: "'IBM Plex Mono', monospace",
-                branchLengthWeight: '400'
-            }
+                branchLengthWeight: '400',
+
+                // Suporte de Bremer: abaixo do ramo que entra no nó
+                showBremer: true,
+                bremerColor: '#9a4a16',
+                bremerSize: 10,
+
+                // Painel "Valores na árvore"
+                // frequência do clado nas árvores mais parcimoniosas: 'auto' = só sem outro suporte
+                showMptFreq: 'auto',
+                mptFreqColor: '#2f6f86',
+                // nº de sinapomorfias (mudanças) no ramo, após mapear os caracteres
+                showSynCount: false,
+                synColor: '#4a7a3a',
+                // posição de cada valor: 'above' (unidos por "/") ou 'below' (empilhados)
+                valuePos: { support: 'above', mpt: 'above', bremer: 'below', syn: 'below', length: 'below' },
+                // oculta suporte abaixo deste valor (em %; a probabilidade posterior é ×100)
+                supportMin: 0,
+                // negrito no suporte forte (BS ≥ 70, SH-aLRT ≥ 80, PP ≥ 0,95)
+                boldStrong: false
+            },
+            // marcas das mudanças nos ramos e cor dos ramos pelo estado de um caractere
+            characters: { show: false, ambiguous: false, mapChar: -1, numbers: true, states: true }
         };
+    }
+
+    // cores dos estados, as mesmas da aba Matriz
+    const CHAR_COLORS = ['#7d8f99', '#2b9e9e', '#f06c53', '#0f4c64', '#e0a526', '#7d68b0', '#5c9a4e', '#c2577f', '#4f7fb5', '#8c6a4a'];
+    const DNA_COLORS = { A: '#2b9e9e', C: '#f06c53', G: '#0f4c64', T: '#e0a526', U: '#e0a526' };
+    const AMBIG_COLOR = '#b4bec5';
+    function stateColor(sym) {
+        const c = String(sym || '').toUpperCase();
+        if (/^[0-9]$/.test(c)) return CHAR_COLORS[+c];
+        if (DNA_COLORS[c]) return DNA_COLORS[c];
+        if (/^[A-Z]$/.test(c)) return CHAR_COLORS[(c.charCodeAt(0) - 55) % CHAR_COLORS.length];
+        return AMBIG_COLOR;
     }
 
     const MyTreesViz = Object.assign({
         tree: null,
-        layout: 'rectangular-phylogram', // rectangular-phylogram | rectangular-cladogram | slanted-cladogram | circular-phylogram | circular-cladogram
+        layout: 'rectangular-phylogram', // rectangular-phylogram | rectangular-cladogram | slanted-cladogram | circular-phylogram | circular-cladogram | radial
         widthScale: 1.0,
         heightScale: 1.0,
         selectedNode: null,
         nodeStyles: new Map(),     // node.id -> { stroke, strokeWidth, strokeDasharray }
         collapsedNodes: new Set(), // TreeNodes desenhados como triângulo
-        onNodeSelectedCallback: null
+        onNodeSelectedCallback: null,
+        charInfo: null,            // resumo por caractere vindo do servidor (nomes, estados, CI)
+        charsStale: false,         // true depois de reenraizar: as mudanças precisam ser recalculadas
+        rooted: false              // a raiz tem sentido (outgroup, UPGMA, ponto médio, reenraizamento)
     }, defaultStyleState());
+    MyTreesViz.stateColor = stateColor;
 
     // ─── Utilidades ─────────────────────────────────────────────────────────
     function el(tag, attrs) {
@@ -127,6 +170,24 @@
         return n <= 1 ? n.toFixed(2) : String(Math.round(n));
     }
 
+    // Tipo do suporte da árvore atual: 'pp' (probabilidade posterior), 'sh'
+    // (SH-aLRT), 'bs' (bootstrap) ou null; definido pela interface
+    MyTreesViz.supportKind = null;
+
+    // Suporte em % (a probabilidade posterior vai de 0 a 1)
+    function supportPercent(sv) {
+        const n = Number(sv);
+        if (!isFinite(n)) return null;
+        return MyTreesViz.supportKind === 'pp' || (MyTreesViz.supportKind == null && n <= 1 && !Number.isInteger(n)) ? n * 100 : n;
+    }
+
+    // Limiar de suporte forte da literatura: PP ≥ 0,95; SH-aLRT ≥ 80
+    // (Guindon et al. 2010); bootstrap ≥ 70 (Hillis & Bull 1993)
+    function strongCut() {
+        const k = MyTreesViz.supportKind;
+        return k === 'pp' ? 95 : k === 'sh' ? 80 : 70;
+    }
+
     // Medição de texto (para reservar espaço exato para os rótulos)
     let _measureCtx = null;
     function textWidth(text, sizePx, family, italic, weight) {
@@ -153,6 +214,7 @@
             widthScale: this.widthScale,
             heightScale: this.heightScale,
             layout: this.layout,
+            rooted: this.rooted,
             collapsedIds: Array.from(this.collapsedNodes).map(n => n.id),
             selectedId: this.selectedNode ? this.selectedNode.id : null
         };
@@ -167,6 +229,7 @@
         this.widthScale = snap.widthScale;
         this.heightScale = snap.heightScale;
         this.layout = snap.layout;
+        this.rooted = !!snap.rooted;
         for (const k of STYLE_KEYS) {
             if (snap[k] !== undefined) this[k] = JSON.parse(JSON.stringify(snap[k]));
         }
@@ -231,12 +294,14 @@
     // caminho até a raiz antiga eles precisam acompanhar o ramo.
     function getSupportBundle(n) {
         const m = n.metadata || {};
-        return { support: m.support, bootstrap: m.bootstrap, name: n.children.length > 0 ? n.name : undefined };
+        return { support: m.support, bootstrap: m.bootstrap, bremer: m.bremer, mpt_freq: m.mpt_freq,
+                 name: n.children.length > 0 ? n.name : undefined };
     }
     function setSupportBundle(n, b) {
         n.metadata = n.metadata || {};
-        if (b.support === undefined) delete n.metadata.support; else n.metadata.support = b.support;
-        if (b.bootstrap === undefined) delete n.metadata.bootstrap; else n.metadata.bootstrap = b.bootstrap;
+        for (const k of ['support', 'bootstrap', 'bremer', 'mpt_freq']) {
+            if (b[k] === undefined) delete n.metadata[k]; else n.metadata[k] = b[k];
+        }
         if (n.children.length > 0) n.name = (b.name === undefined) ? null : b.name;
     }
 
@@ -291,8 +356,29 @@
 
         newRoot.branchLength = null;
         MyTreesViz.tree = newRoot;
+        MyTreesViz.rooted = true;
+        clearCharacterMapping();
         return true;
     }
+
+    // As mudanças de estado dependem da posição da raiz (de onde para onde o
+    // caractere muda). Depois de reenraizar no navegador elas deixam de valer.
+    const isMapped = n => !!(n.metadata.synapomorphies || n.metadata.states);
+
+    function clearCharacterMapping() {
+        if (!MyTreesViz.hasCharacterMapping()) return;
+        walk(MyTreesViz.tree, n => {
+            delete n.metadata.synapomorphies;
+            delete n.metadata.states;
+        });
+        MyTreesViz.charsStale = true;
+    }
+
+    MyTreesViz.hasCharacterMapping = function () {
+        let found = false;
+        if (this.tree) walk(this.tree, n => { found = found || isMapped(n); });
+        return found;
+    };
 
     // Reenraíza no meio do ramo selecionado (como o "Reroot" do FigTree)
     MyTreesViz.rerootAtNode = function (targetNode) {
@@ -425,23 +511,30 @@
         const { maxDist, maxHeight } = measureTree(root);
         const { tips, units } = visibleTips(root);
         const labelW = labelSpace(tips);
+        if (this.layout === 'radial') return (this._geom = radialCoordinates(this, root, baseW, baseH, tips, units));
         const isCircular = this.layout.startsWith('circular');
         const byHeight = this.layout.endsWith('cladogram');     // cladograma e inclinado
         const g = { isCircular, maxDist, tips, units, labelW };
 
         if (!isCircular) {
             const stem = Math.max(0, this.rootStemLength || 0);
-            const padL = 18, padT = 26;
+            const padL = 18, padT = 26 + (this._legendPad || 0);
             const padB = (this.showScaleBar && !byHeight) ? 52 : 26;
             const padR = labelW + 16;
-            const drawW = Math.max(120, (baseW - padL - padR) * this.widthScale);
-            const drawH = Math.max(30, (baseH - padT - padB) * this.heightScale);
+            // até MAX_TIP_GAP px entre pontas e MAX_TREE_W px de largura,
+            // limitados pela área disponível
+            const availW = Math.max(120, baseW - padL - padR);
+            const availH = Math.max(30, baseH - padT - padB);
+            const naturalW = Math.min(availW, MAX_TREE_W);
+            const naturalH = Math.min(availH, Math.max(30, (units - 1) * MAX_TIP_GAP));
+            const drawW = Math.max(120, naturalW * this.widthScale);
+            const drawH = Math.max(30, naturalH * this.heightScale);
             const usable = Math.max(60, drawW - stem);
             const x0 = padL + stem;
             const spacing = units > 1 ? drawH / (units - 1) : 0;
 
-            g.svgW = Math.max(baseW, padL + drawW + padR);
-            g.svgH = Math.max(baseH, padT + drawH + padB);
+            g.svgW = padL + drawW + padR;
+            g.svgH = padT + drawH + padB;
             g.alignedTipX = x0 + usable;
             g.pxPerDist = byHeight ? 0 : usable / maxDist;
             g.spacing = spacing;
@@ -472,12 +565,15 @@
             })(root);
         } else {
             const avail = Math.min(baseW, baseH) / 2 - labelW - 14;
-            const R = Math.max(60, avail * Math.min(this.widthScale, this.heightScale));
+            // raio natural: cresce com o número de pontas, sem passar do espaço disponível
+            const naturalR = Math.min(avail, Math.max(MIN_CIRC_R, units * CIRC_R_PER_TIP));
+            const R = Math.max(60, naturalR * Math.min(this.widthScale, this.heightScale));
             const half = R + labelW + 14;
-            g.svgW = Math.max(baseW, half * 2);
-            g.svgH = Math.max(baseH, half * 2);
+            g.svgW = half * 2;
+            const lp = this._legendPad || 0;
+            g.svgH = half * 2 + 30 + lp;   // espaço da barra de escala (e da legenda)
             g.cx = g.svgW / 2;
-            g.cy = g.svgH / 2;
+            g.cy = (g.svgH + lp) / 2;
             g.R = R;
             g.pxPerDist = byHeight ? 0 : R / maxDist;
             const step = (2 * Math.PI) / Math.max(1, units);
@@ -505,6 +601,112 @@
         this._geom = g;
         return g;
     };
+
+    // ─── Desenho radial (árvore sem raiz) ───────────────────────────────────
+    // Algoritmo de ângulos iguais: cada subárvore recebe uma fatia do círculo
+    // proporcional ao número de pontas. A raiz de grau 2 não aparece: os dois
+    // ramos dela viram um só segmento reto, como numa árvore não enraizada.
+    function radialCoordinates(V, root, baseW, baseH, tips, units) {
+        const weight = new Map();
+        walk(root, n => { n._rx = undefined; });   // nós dentro de clados colapsados não são posicionados
+        (function count(n) {
+            let w = isVisibleLeaf(n) ? (isCollapsed(n) ? 2 : 1) : 0;
+            if (!isVisibleLeaf(n)) for (const c of n.children) w += count(c);
+            weight.set(n, w);
+            return w;
+        })(root);
+        const total = weight.get(root);
+        let useLengths = false;
+        walk(root, n => { if (n !== root && bl(n) > 0) useLengths = true; });
+        const len = n => useLengths ? bl(n) : 1;
+        const merged = root.children.length === 2 && !isCollapsed(root);
+        const sibling = n => root.children[0] === n ? root.children[1] : root.children[0];
+
+        // vizinhos de v no grafo não dirigido: [nó, comprimento, peso do lado]
+        function neighbours(v) {
+            const out = [];
+            if (!isVisibleLeaf(v)) for (const c of v.children) out.push([c, len(c), weight.get(c)]);
+            const p = v.parent;
+            if (p === root && merged) out.push([sibling(v), len(v) + len(sibling(v)), weight.get(sibling(v))]);
+            else if (p) out.push([p, len(v), total - weight.get(v)]);
+            return out;
+        }
+
+        // centro: a raiz, ou o filho interno mais pesado quando ela tem grau 2
+        let center = root;
+        if (merged) {
+            const inner = root.children.filter(c => !isVisibleLeaf(c));
+            center = inner.length ? inner.reduce((a, b) => weight.get(b) > weight.get(a) ? b : a) : root.children[0];
+        }
+        center._rx = 0; center._ry = 0;
+        (function place(v, from, a0, a1) {
+            const list = neighbours(v).filter(([u]) => u !== from);
+            const sum = list.reduce((s, x) => s + x[2], 0) || 1;
+            let a = a0;
+            for (const [u, L, w] of list) {
+                const span = (a1 - a0) * w / sum, mid = a + span / 2;
+                u._rx = v._rx + L * Math.cos(mid);
+                u._ry = v._ry + L * Math.sin(mid);
+                u.angle = mid;
+                place(u, v, a, a + span);
+                a += span;
+            }
+            if (!from && list.length) v.angle = list[0][0].angle + Math.PI;
+        })(center, null, -Math.PI / 2, 1.5 * Math.PI);
+        if (merged) {
+            const [a, b] = root.children;
+            const t = (len(a) + len(b)) > 0 ? len(a) / (len(a) + len(b)) : 0.5;
+            root._rx = a._rx + (b._rx - a._rx) * t;
+            root._ry = a._ry + (b._ry - a._ry) * t;
+        }
+
+        // escala: o raio natural cresce com o número de pontas, como no circular
+        const tipLen = n => useLengths ? n.maxDescDist - n.distanceFromRoot : n.height;
+        let maxR = 0;
+        walk(root, n => {
+            if (n._rx === undefined) return;
+            const extra = isCollapsed(n) ? tipLen(n) : 0;
+            maxR = Math.max(maxR, Math.hypot(n._rx, n._ry) + extra);
+        });
+        const labelW = labelSpace(tips);
+        const avail = Math.max(80, Math.min(baseW, baseH) / 2 - labelW - 14);
+        const naturalR = Math.min(avail, Math.max(MIN_CIRC_R, units * CIRC_R_PER_TIP));
+        const R = Math.max(60, naturalR * Math.min(V.widthScale, V.heightScale));
+        const scale = R / (maxR || 1);
+
+        // caixa que contém a árvore e os rótulos, para dimensionar o SVG
+        const Lc = V.labelsConfig;
+        const size = Lc.taxaSize * V.labelSizeScale;
+        const marker = V.tipMarkers.show ? V.tipMarkers.size + 2 : 0;
+        let minX = 0, maxX = 0, minY = 0, maxY = 0;
+        const grow = (x, y) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
+        walk(root, n => {
+            if (n._rx === undefined) return;
+            n.x = n._rx * scale; n.y = n._ry * scale;
+            grow(n.x, n.y);
+            if (isCollapsed(n)) {
+                n._tipLenPx = tipLen(n) * scale;
+                n._halfH = Math.min(26, Math.max(6, n._tipLenPx * 0.35));
+            }
+        });
+        for (const t of tips) {
+            const reach = (isCollapsed(t) ? t._tipLenPx : 0) + 6 + marker +
+                (Lc.showTaxa ? textWidth(tipLabelText(t), size, Lc.taxaFont, V.italicTaxa, Lc.taxaWeight) : 0);
+            const ex = t.x + Math.cos(t.angle) * reach, ey = t.y + Math.sin(t.angle) * reach;
+            grow(ex - size / 2, ey - size / 2);
+            grow(ex + size / 2, ey + size / 2);
+        }
+        const pad = 20;
+        const dx = pad - minX, dy = pad - minY;
+        walk(root, n => { if (n._rx !== undefined) { n.x += dx; n.y += dy; } });
+
+        const g = { isCircular: false, isRadial: true, tips, units, labelW };
+        g.svgW = maxX - minX + 2 * pad;
+        g.svgH = maxY - minY + 2 * pad + (V.showScaleBar && useLengths ? 30 : 0);
+        g.pxPerDist = useLengths ? scale : 0;
+        g.scaleBarY = g.svgH - 26;
+        return g;
+    }
 
     // ─── Estilos ─────────────────────────────────────────────────────────────
     MyTreesViz.getNodeStyle = function (node) {
@@ -542,7 +744,7 @@
     // Caminho do ramo que entra em `child` (o "cotovelo" pertence ao filho,
     // então colorir um clado colore também a parte vertical/arco dele)
     function edgePath(layout, g, parent, child) {
-        if (layout === 'slanted-cladogram') {
+        if (layout === 'slanted-cladogram' || layout === 'radial') {
             return `M${parent.x} ${parent.y}L${child.x} ${child.y}`;
         }
         if (!g.isCircular) {
@@ -569,18 +771,32 @@
         const baseW = Math.max(320, parentEl ? parentEl.clientWidth : 800);
         const baseH = Math.max(240, parentEl ? parentEl.clientHeight : 550);
 
+        const info = this.charInfo || [];
+        const CH = this.characters || {};
+        // sem raiz não há direção nas mudanças: marcas e cores ficam ocultas
+        const radial = this.layout === 'radial';
+        const showMarks = !!CH.show && !radial;
+        const mapJ = CH.mapChar ?? -1;
+        const mapping = !radial && mapJ >= 0 && Array.isArray(this.tree.metadata.states);
+        // espaço no topo para a legenda do caractere colorido
+        this._legendPad = mapping ? 22 + (((info[mapJ] || {}).states || []).length + 1) * 16 + 8 : 0;
+
         const g = this.calculateCoordinates(baseW, baseH);
         const layout = this.layout;
+        const straight = layout === 'slanted-cladogram' || radial;
         const L = this.labelsConfig;
         const sel = this.selectedNode;
+        // no radial os dois ramos da raiz formam um só segmento: os rótulos
+        // dele aparecem uma vez, no primeiro filho
+        const hiddenRoot = radial && this.tree.children.length === 2 && !isCollapsed(this.tree);
+        const rootSecond = hiddenRoot ? this.tree.children[1] : null;
 
         svgElement.style.width = g.svgW + 'px';
         svgElement.style.height = g.svgH + 'px';
         svgElement.setAttribute('viewBox', `0 0 ${g.svgW} ${g.svgH}`);
         while (svgElement.firstChild) svgElement.removeChild(svgElement.firstChild);
 
-        // Clique no fundo desmarca. Registrado UMA vez só: antes cada render
-        // adicionava mais um listener e a página ia travando com o uso.
+        // clique no fundo desmarca (registrado uma única vez por SVG)
         if (!svgElement._mtBound) {
             svgElement._mtBound = true;
             svgElement.addEventListener('click', (e) => {
@@ -595,16 +811,97 @@
 
         const gGuides = el('g'), gBranches = el('g'), gClades = el('g'), gHits = el('g');
         const gNodes = el('g'), gLabels = el('g', { 'pointer-events': 'none' }), gTipLabels = el('g');
-        [gGuides, gBranches, gClades, gHits, gNodes, gLabels, gTipLabels].forEach(x => frag.appendChild(x));
+        const gChars = el('g', { class: 'char-marks' });
+        [gGuides, gBranches, gClades, gHits, gNodes, gChars, gLabels, gTipLabels].forEach(x => frag.appendChild(x));
 
         const inSelectedClade = (n) => sel && (n === sel || isDescendantOf(n, sel));
         const onPick = (node) => (e) => { e.stopPropagation(); self.selectNode(node); };
+
+        const mappedState = node => {
+            const st = node.metadata.states;
+            return st && st[mapJ] !== undefined ? st[mapJ] : null;
+        };
 
         function strokeFor(node) {
             const st = self.getNodeStyle(node);
             if (node === sel) return { color: SELECT_COLOR, width: st.strokeWidth + 2, dash: st.strokeDasharray };
             if (inSelectedClade(node)) return { color: SELECT_COLOR, width: st.strokeWidth, dash: st.strokeDasharray };
+            if (mapping) {
+                const s = mappedState(node);
+                if (s && s.length === 1 && s !== '?') return { color: stateColor(s), width: st.strokeWidth + 1.2, dash: 'none' };
+                return { color: AMBIG_COLOR, width: st.strokeWidth + 1.2, dash: '4,3' };
+            }
             return { color: st.stroke, width: st.strokeWidth, dash: st.strokeDasharray };
+        }
+
+        // Ponto a uma fração f do trecho do ramo que representa o comprimento
+        function branchPoint(node, f) {
+            const p = node.parent;
+            if (straight) return [p.x + (node.x - p.x) * f, p.y + (node.y - p.y) * f];
+            if (!g.isCircular) return [p.x + (node.x - p.x) * f, node.y];
+            return arcPoint(g, p.radius + (node.radius - p.radius) * f, node.angle);
+        }
+        function branchPx(node) {
+            const p = node.parent;
+            if (g.isCircular) return Math.abs(node.radius - p.radius);
+            if (straight) return Math.hypot(node.x - p.x, node.y - p.y);
+            return Math.abs(node.x - p.x);
+        }
+        function charTitle(sy) {
+            const c = info[sy.c] || {};
+            const lab = (sym) => {
+                const parts = String(sym).split('').map(x => (c.state_labels && c.state_labels[x]) ? `${x} (${c.state_labels[x]})` : x);
+                return parts.join(' ou ');
+            };
+            return `Caractere ${sy.c + 1}${c.name ? ': ' + c.name : ''}\n${lab(sy.f)} → ${lab(sy.t)}\n` +
+                (sy.u ? 'Mudança não ambígua' : 'Mudança ambígua (só em algumas reconstruções)') +
+                (sy.h ? '; caractere homoplástico' : '; caractere sem homoplasia');
+        }
+        function drawCharMarks(node) {
+            const list = (node.metadata.synapomorphies || []).filter(x => x.u || CH.ambiguous);
+            if (!list.length) return;
+            const px = branchPx(node);
+            const reserve = 16;                                  // espaço do suporte junto ao nó
+            const span = Math.max(0, px - reserve - 4);
+            const step = 13;
+            const fit = Math.max(1, Math.floor(span / step));
+            const extra = list.length > fit ? list.length - (fit - 1) : 0;
+            const shown = extra ? list.slice(0, Math.max(0, fit - 1)) : list;
+            const total = shown.length + (extra ? 1 : 0);
+            const startPx = 4 + Math.max(0, (span - total * step) / 2) + step / 2;
+            const fs = 8 * self.labelSizeScale;
+            shown.forEach((sy, i) => {
+                const f = px > 0 ? (startPx + i * step) / px : 0.5;
+                const [x, y] = branchPoint(node, Math.min(0.98, f));
+                const grp = el('g');
+                const fill = !sy.u ? AMBIG_COLOR : (sy.h ? '#ffffff' : '#111111');
+                grp.appendChild(el('circle', { cx: x, cy: y, r: 4, fill, stroke: '#111111', 'stroke-width': 1 }));
+                if (CH.numbers !== false) {
+                    const t = el('text', { x, y: y - 6.5, 'text-anchor': 'middle', 'font-size': fs + 'px', fill: '#111111', 'font-family': SANS });
+                    t.textContent = String(sy.c + 1);
+                    grp.appendChild(t);
+                }
+                if (CH.states !== false) {
+                    const t = el('text', { x, y: y + 6.5 + fs * 0.8, 'text-anchor': 'middle', 'font-size': fs + 'px', fill: '#4a5a63', 'font-family': SANS });
+                    t.textContent = sy.t.length > 1 ? '{' + sy.t + '}' : sy.t;
+                    grp.appendChild(t);
+                }
+                const tt = el('title');
+                tt.textContent = charTitle(sy);
+                grp.appendChild(tt);
+                gChars.appendChild(grp);
+            });
+            if (extra) {
+                const f = px > 0 ? (startPx + shown.length * step) / px : 0.6;
+                const [x, y] = branchPoint(node, Math.min(0.98, f));
+                const t = el('text', { x, y: y - 3, 'text-anchor': 'middle', 'font-size': fs + 'px', fill: '#9a4a16', 'font-weight': 600, 'font-family': SANS });
+                t.textContent = '+' + extra;
+                const tt = el('title');
+                tt.textContent = `Mais ${extra} mudança(s) neste ramo. Aumente a largura (zoom X) para ver todas:\n` +
+                    list.slice(shown.length).map(sy => `${sy.c + 1}: ${sy.f}→${sy.t}`).join(', ');
+                t.appendChild(tt);
+                gChars.appendChild(t);
+            }
         }
 
         function addEdge(d, node, cap) {
@@ -620,7 +917,7 @@
         }
 
         // Tronco da raiz (selecionar a raiz = clicar no tronco)
-        if (!g.isCircular && this.rootStemLength > 0) {
+        if (!g.isCircular && !radial && this.rootStemLength > 0) {
             addEdge(`M${g.stemX} ${this.tree.y}H${this.tree.x}`, this.tree);
         }
 
@@ -628,27 +925,28 @@
         (function draw(node) {
             if (!isCollapsed(node)) {
                 for (const c of node.children) {
-                    addEdge(edgePath(layout, g, node, c), c, layout === 'slanted-cladogram' ? 'round' : 'square');
+                    addEdge(edgePath(layout, g, node, c), c, straight ? 'round' : 'square');
                     draw(c);
                 }
             } else {
                 drawCollapsed(node);
             }
 
-            // Pontos nos nós internos (o selecionado sempre aparece)
-            // Politomia (3+ filhos): o nó fica na altura do filho do meio e o ramo
-            // que chega parece continuar direto nele. O ponto mostra que ali saem
-            // vários ramos ao mesmo tempo, e não que um táxon é o "tronco".
-            const isPolytomy = node.children.length > 2;
-            if (node.children.length > 0 && !isCollapsed(node) && (self.showNodeDots || node === sel || isPolytomy)) {
+            // pontos nos nós internos; o selecionado e as politomias sempre têm
+            // ponto, para que o ramo que chega não pareça continuar num táxon
+            // sem raiz, um nó interno comum tem três ramos (os filhos e o pai)
+            const isPolytomy = radial ? node.children.length + (node.parent ? 1 : 0) > 3 : node.children.length > 2;
+            const hidden = hiddenRoot && node === self.tree;
+            if (node.children.length > 0 && !isCollapsed(node) && !hidden && (self.showNodeDots || node === sel || isPolytomy)) {
                 const st = strokeFor(node);
                 const dot = el('circle', {
                     cx: node.x, cy: node.y, r: node === sel ? 4.5 : Math.max(2.5, st.width + 0.8),
                     fill: st.color, cursor: 'pointer'
                 });
                 if (isPolytomy) {
-                    const t = el('title', {});
-                    t.textContent = `Politomia: ${node.children.length} ramos saem deste nó (os dados não resolvem a relação entre eles)`;
+                    const t = el('title');
+                    const n = radial ? node.children.length + (node.parent ? 1 : 0) : node.children.length;
+                    t.textContent = `Politomia: ${n} ramos saem deste nó (os dados não resolvem a relação entre eles)`;
                     dot.appendChild(t);
                 }
                 dot.addEventListener('click', onPick(node));
@@ -670,36 +968,92 @@
             // Nomes das pontas (clicáveis: selecionam o táxon)
             if (leaf && L.showTaxa) drawTipLabel(node);
 
-            // Suporte (bootstrap) acima do ramo que entra no nó
-            const sv = node.children.length > 0 ? supportValue(node) : null;
-            if (L.showBootstrap && sv !== null && node.parent) {
-                let x, y, anchor = 'middle';
-                if (layout === 'slanted-cladogram') {
-                    x = (node.parent.x + node.x) / 2; y = (node.parent.y + node.y) / 2 - 5;
+            // mudanças de caracteres no ramo que entra no nó
+            const marksHere = showMarks && node.parent && !isCollapsed(node.parent);
+            if (marksHere) drawCharMarks(node);
+
+            // Posição dos rótulos do ramo: no meio dele ou, com as marcas de
+            // caracteres, junto ao nó (o meio fica para as marcas)
+            function branchLabelPos(dy) {
+                if (marksHere && (node.metadata.synapomorphies || []).length) {
+                    const [x, y] = branchPoint(node, 1);
+                    return { x: x - 3, y: y + dy, anchor: 'end' };
+                }
+                let x, y;
+                if (straight) {
+                    x = (node.parent.x + node.x) / 2; y = (node.parent.y + node.y) / 2 + (dy < 0 ? dy - 1 : dy);
                 } else if (!g.isCircular) {
-                    x = (node.parent.x + node.x) / 2; y = node.y - 4;
+                    x = (node.parent.x + node.x) / 2; y = node.y + dy;
                 } else {
                     const r = (node.parent.radius + node.radius) / 2;
                     [x, y] = arcPoint(g, r, node.angle);
-                    y -= 4;
+                    y += dy < 0 ? dy : dy - 1;
                 }
-                gLabels.appendChild(textEl(sv, x, y, anchor, L.bootstrapColor, L.bootstrapSize * self.labelSizeScale, L.bootstrapFont, L.bootstrapWeight));
+                return { x, y, anchor: 'middle' };
             }
 
-            // Comprimento do ramo abaixo do ramo
-            if (L.showBranchLength && node.parent && node.branchLength !== null && node.branchLength !== undefined) {
-                let x, y;
-                if (layout === 'slanted-cladogram') {
-                    x = (node.parent.x + node.x) / 2; y = (node.parent.y + node.y) / 2 + 12;
-                } else if (!g.isCircular) {
-                    x = (node.parent.x + node.x) / 2; y = node.y + 12;
-                } else {
-                    const r = (node.parent.radius + node.radius) / 2;
-                    [x, y] = arcPoint(g, r, node.angle);
-                    y += 11;
+            // Valores do ramo (painel "Valores na árvore"): os de cima unidos por
+            // "/" (ex.: BS/PP, BS/Bremer); os de baixo empilhados
+            if (node.parent && node.children.length > 0) {
+                const onRootEdge = node === rootSecond || (hiddenRoot && node.parent === self.tree);
+                const sib = self.tree.children[0];
+                const VP = Object.assign({ support: 'above', mpt: 'above', bremer: 'below', syn: 'below', length: 'below' }, L.valuePos || {});
+                const items = [];
+                const supSize = L.bootstrapSize * self.labelSizeScale;
+                // suporte (bootstrap / SH-aLRT / probabilidade posterior)
+                let sv = supportValue(node);
+                if (node === rootSecond && supportValue(sib) !== null) sv = null;
+                let hasSupport = sv !== null;
+                if (sv !== null && L.showBootstrap) {
+                    const pct = supportPercent(sv);
+                    if (!(pct !== null && pct < (L.supportMin || 0))) {
+                        const strong = L.boldStrong && pct !== null && pct >= strongCut(sv);
+                        items.push({ key: 'support', txt: sv, color: L.bootstrapColor, weight: strong ? '700' : L.bootstrapWeight });
+                    }
                 }
-                gLabels.appendChild(textEl(Number(node.branchLength).toFixed(4), x, y, 'middle', L.branchLengthColor,
-                    L.branchLengthSize * self.labelSizeScale, L.branchLengthFont, L.branchLengthWeight));
+                // frequência nas árvores mais parcimoniosas
+                const mf = node.metadata.mpt_freq;
+                const showMf = L.showMptFreq === 'auto' ? !hasSupport : !!L.showMptFreq;
+                if (showMf && mf != null && !(node === rootSecond && sib.metadata.mpt_freq != null)) {
+                    items.push({ key: 'mpt', txt: String(mf), color: L.mptFreqColor || L.bootstrapColor,
+                        weight: L.showMptFreq === 'auto' ? L.bootstrapWeight : '400' });
+                }
+                // Bremer
+                const br = node === rootSecond && sib.metadata.bremer != null ? null : node.metadata.bremer;
+                if (L.showBremer !== false && br != null) {
+                    items.push({ key: 'bremer', txt: String(br), color: L.bremerColor || '#9a4a16', weight: '600',
+                        size: (L.bremerSize || 10) * self.labelSizeScale });
+                }
+                // nº de sinapomorfias
+                const syn = node.metadata.synapomorphies;
+                if (L.showSynCount && syn && node !== rootSecond) {
+                    const n = syn.filter(x => x.u || (self.characters && self.characters.ambiguous)).length;
+                    items.push({ key: 'syn', txt: String(n), color: L.synColor || '#4a7a3a', weight: '400' });
+                }
+                // comprimento do ramo
+                if (L.showBranchLength && node.branchLength != null && node !== rootSecond) {
+                    const value = onRootEdge ? bl(sib) + bl(self.tree.children[1]) : node.branchLength;
+                    items.push({ key: 'length', txt: Number(value).toFixed(4), color: L.branchLengthColor, weight: L.branchLengthWeight,
+                        size: L.branchLengthSize * self.labelSizeScale, family: L.branchLengthFont });
+                }
+                const above = items.filter(it => VP[it.key] === 'above');
+                const below = items.filter(it => VP[it.key] !== 'above');
+                if (above.length) {
+                    const p = branchLabelPos(-4);
+                    const t = textEl('', p.x, p.y, p.anchor, above[0].color, supSize, L.bootstrapFont, L.bootstrapWeight);
+                    above.forEach((it, i) => {
+                        if (i) { const sep = el('tspan', { fill: '#777777' }); sep.textContent = '/'; t.appendChild(sep); }
+                        const ts = el('tspan', { fill: it.color, 'font-weight': it.weight });
+                        ts.textContent = it.txt;
+                        t.appendChild(ts);
+                    });
+                    gLabels.appendChild(t);
+                }
+                below.forEach((it, i) => {
+                    const p = branchLabelPos(12 * (i + 1));
+                    gLabels.appendChild(textEl(it.txt, p.x, p.y, p.anchor, it.color, it.size || supSize,
+                        it.family || L.bootstrapFont, it.weight));
+                });
             }
         })(this.tree);
 
@@ -726,7 +1080,16 @@
             const markerPad = self.tipMarkers.show ? self.tipMarkers.size + 2 : 0;
             const italic = self.italicTaxa && !isCollapsed(node);
             let t;
-            if (!g.isCircular) {
+            if (radial) {
+                const a = node.angle;
+                const r = (isCollapsed(node) ? node._tipLenPx : 0) + 6 + markerPad;
+                const x = node.x + r * Math.cos(a), y = node.y + r * Math.sin(a);
+                const right = Math.cos(a) >= 0;
+                const deg = a * 180 / Math.PI + (right ? 0 : 180);
+                t = textEl(txt, x, y, right ? 'start' : 'end', L.taxaColor, tipSize, L.taxaFont, L.taxaWeight, italic);
+                t.setAttribute('dy', '0.35em');
+                t.setAttribute('transform', `rotate(${deg} ${x} ${y})`);
+            } else if (!g.isCircular) {
                 let x = (isCollapsed(node) ? node._tipX : node.x) + 6 + markerPad;
                 if (self.alignTipLabels && !isCollapsed(node)) {
                     if (self.showGuideLines && node.x < g.alignedTipX - 3) {
@@ -759,7 +1122,11 @@
             const st = strokeFor(node);
             const fill = (node === sel) ? 'rgba(240,108,83,0.18)' : 'rgba(0,0,0,0.07)';
             let d;
-            if (!g.isCircular) {
+            if (radial) {
+                const c = Math.cos(node.angle), s = Math.sin(node.angle), h = node._halfH;
+                const tx = node.x + c * node._tipLenPx, ty = node.y + s * node._tipLenPx;
+                d = `M${node.x} ${node.y}L${tx - s * h} ${ty + c * h}L${tx + s * h} ${ty - c * h}Z`;
+            } else if (!g.isCircular) {
                 d = `M${node.x} ${node.y}L${node._tipX} ${node.y - node._halfH}L${node._tipX} ${node.y + node._halfH}Z`;
             } else {
                 const a1 = node.angle - node._halfA, a2 = node.angle + node._halfA;
@@ -770,6 +1137,33 @@
             const poly = el('path', { d, fill, stroke: st.color, 'stroke-width': Math.max(1.2, st.width * 0.8), 'stroke-linejoin': 'round', cursor: 'pointer' });
             poly.addEventListener('click', onPick(node));
             gClades.appendChild(poly);
+        }
+
+        // Legenda do caractere mapeado
+        if (mapping) frag.appendChild(charLegend(mapJ));
+        function charLegend(j) {
+            const grp = el('g', { class: 'char-legend', 'pointer-events': 'none' });
+            const c = info[j] || {};
+            const states = (c.states && c.states.length) ? c.states : [];
+            const fs = 11;
+            const title = `Caractere ${j + 1}${c.name ? ': ' + c.name : ''}`;
+            const rows = states.map(sym => [stateColor(sym), sym + (c.state_labels && c.state_labels[sym] ? ' ' + c.state_labels[sym] : ''), false]);
+            rows.push([AMBIG_COLOR, 'ambíguo / ausente', true]);
+            let w = textWidth(title, fs, SANS, false, 600);
+            rows.forEach(r => { w = Math.max(w, 26 + textWidth(r[1], fs, SANS, false, 400)); });
+            const h = 22 + rows.length * 16;
+            grp.appendChild(el('rect', { x: 8, y: 6, width: w + 16, height: h, rx: 6, fill: 'rgba(255,255,255,0.92)', stroke: '#c9d6db' }));
+            const t = el('text', { x: 16, y: 21, 'font-size': fs + 'px', 'font-weight': 600, fill: '#0f2f3d', 'font-family': SANS });
+            t.textContent = title;
+            grp.appendChild(t);
+            rows.forEach((r, i) => {
+                const y = 30 + i * 16;
+                grp.appendChild(el('line', { x1: 16, y1: y + 5, x2: 34, y2: y + 5, stroke: r[0], 'stroke-width': 3, 'stroke-dasharray': r[2] ? '4,3' : null }));
+                const tx = el('text', { x: 40, y: y + 9, 'font-size': fs + 'px', fill: '#25343b', 'font-family': SANS });
+                tx.textContent = r[1];
+                grp.appendChild(tx);
+            });
+            return grp;
         }
 
         // Barra de escala (filogramas retangular e circular)
@@ -813,30 +1207,6 @@
         this.selectedNode = (node && node === this.selectedNode) ? null : node;
         rerenderDefault();
         if (this.onNodeSelectedCallback) this.onNodeSelectedCallback(this.selectedNode);
-    };
-
-    // ─── Preset "Estilo FigTree": figura de publicação ──────────────────────
-    MyTreesViz.applyFigTreePreset = function () {
-        this.layout = 'rectangular-phylogram';
-        this.alignTipLabels = false;
-        this.showGuideLines = true;
-        this.italicTaxa = true;
-        this.cleanTaxaNames = true;
-        this.showNodeDots = false;
-        this.showScaleBar = true;
-        this.backgroundColor = '#ffffff';
-        this.defaultBranchColor = '#000000';
-        this.defaultBranchWidth = 1.5;
-        this.rootStemLength = 20;
-        this.tipMarkers = { show: false, shape: 'circle', color: '#000000', size: 3 };
-        Object.assign(this.labelsConfig, {
-            showTaxa: true,
-            taxaFont: "'Times New Roman', Times, serif", taxaSize: 13, taxaColor: '#000000', taxaWeight: '400',
-            showBootstrap: true,
-            bootstrapFont: "'Times New Roman', Times, serif", bootstrapSize: 11, bootstrapColor: '#000000', bootstrapWeight: '400'
-        });
-        this.nodeStyles = new Map();
-        rerenderDefault();
     };
 
     window.MyTreesViz = MyTreesViz;

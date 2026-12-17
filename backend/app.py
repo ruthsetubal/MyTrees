@@ -1,472 +1,387 @@
+"""Servidor do MyTrees: API de análise filogenética e interpretação por IA."""
+
 import os
 import sys
-import traceback
-import webbrowser
 import threading
-import re
+import time
+import traceback
+import uuid
+import webbrowser
 
-from flask import Flask, request, jsonify, send_from_directory
-from flask_login import login_required
+from flask import Flask, jsonify, request, send_from_directory
+from flask_login import current_user, login_required
 
-
-# ─── PyInstaller compatibility ───────────────────────────────────────────────
-def _is_frozen():
-    """Return True when running inside a PyInstaller bundle."""
-    return getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS')
-
-
-def resource_path(relative_path: str) -> str:
-    """Get the absolute path to a resource.
-
-    Works both in normal dev mode and when bundled by PyInstaller.
-    PyInstaller extracts data files to a temp folder stored in sys._MEIPASS.
-    """
-    if _is_frozen():
-        base = sys._MEIPASS
-    else:
-        base = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base, relative_path)
-
-
-# Allow importing sibling modules (mytrees, models, auth) by absolute name
-BASE_DIR = resource_path('.')
+FROZEN = getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS')
+BASE_DIR = sys._MEIPASS if FROZEN else os.path.dirname(os.path.abspath(__file__))
+FRONTEND_DIR = os.path.join(BASE_DIR, 'frontend') if FROZEN else os.path.join(os.path.dirname(BASE_DIR), 'frontend')
+DATA_DIR = os.path.dirname(sys.executable) if FROZEN else BASE_DIR   # o banco persiste fora do _MEIPASS
 sys.path.insert(0, BASE_DIR)
 
-# Load environment variables from a .env file.
-# In dev the .env lives at the repo root (one level above backend/).
-# In a frozen build the .env can sit next to the executable.
 try:
     from dotenv import load_dotenv
-    if _is_frozen():
-        _env_candidates = [
-            os.path.join(os.path.dirname(sys.executable), '.env'),
-            os.path.join(os.getcwd(), '.env'),
-        ]
-    else:
-        _env_candidates = [
-            os.path.join(os.path.dirname(os.path.normpath(BASE_DIR)), '.env'),
-        ]
-    for _env_path in _env_candidates:
-        if os.path.isfile(_env_path):
-            load_dotenv(_env_path, override=True)
-            break
+    env_files = ([os.path.join(DATA_DIR, '.env'), os.path.join(os.getcwd(), '.env')] if FROZEN
+                 else [os.path.join(os.path.dirname(BASE_DIR), '.env')])
+    env_file = next((p for p in env_files if os.path.isfile(p)), None)
+    if env_file:
+        load_dotenv(env_file, override=True)
 except ImportError:
     pass
 
-import mytrees
-from models import db
-from auth import auth_bp, init_auth
+import mytrees  # noqa: E402
+from auth import auth_bp, init_auth  # noqa: E402
+from models import db  # noqa: E402
 
 app = Flask(__name__)
-
-# ─── Configuration ───────────────────────────────────────────────────────────
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-insecure-change-me')
-
-# Database: in a frozen build we store the DB next to the executable so that
-# it persists between runs (the _MEIPASS temp folder is wiped on exit).
-# In dev mode the DB lives inside backend/ as before.
-if _is_frozen():
-    _db_dir = os.path.dirname(sys.executable)
-else:
-    _db_dir = BASE_DIR
-
 database_url = os.environ.get('DATABASE_URL', 'sqlite:///mytrees.db')
-if database_url.startswith('sqlite:///'):
-    rel = database_url[len('sqlite:///'):]
-    if not os.path.isabs(rel):
-        database_url = 'sqlite:///' + os.path.join(_db_dir, rel)
+if database_url.startswith('sqlite:///') and not os.path.isabs(database_url[10:]):
+    database_url = 'sqlite:///' + os.path.join(DATA_DIR, database_url[10:])
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-
-# Session cookie hardening. SESSION_COOKIE_SECURE must stay off for local http
-# development (a Secure cookie is not sent over http); enable it behind HTTPS.
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Secure só atrás de HTTPS: em http local o cookie não seria enviado
 app.config['SESSION_COOKIE_SECURE'] = os.environ.get('SESSION_COOKIE_SECURE', '0') == '1'
 
-# ─── Extensions ──────────────────────────────────────────────────────────────
 db.init_app(app)
 init_auth(app)
 app.register_blueprint(auth_bp)
-
 with app.app_context():
     db.create_all()
 
-# Resolve frontend absolute directory path.
-# In the PyInstaller bundle the frontend/ tree is packed inside _MEIPASS.
-if _is_frozen():
-    frontend_dir = resource_path('frontend')
-else:
-    frontend_dir = os.path.abspath(os.path.join(BASE_DIR, '..', 'frontend'))
+MAX_TAXA = 200
+DISTANCE_METHODS = ('NJ', 'BIONJ', 'UPGMA', 'WPGMA', 'FM', 'ME')
+STAT_KEYS = ('log_likelihood', 'aic', 'aicc', 'bic', 'ml_model', 'ml_params', 'ml_n_params',
+             'ml_nni_rounds', 'ml_seconds', 'ml_note', 'support_type', 'sh_alrt_reps',
+             'outgroup_warning', 'mp_replicates', 'mp_best_hits', 'mp_n_trees',
+             'parsimony_score', 'consistency_index', 'retention_index',
+             'rescaled_consistency_index', 'homoplasy_index', 'ci_excluding_uninformative',
+             'min_steps', 'max_steps', 'informative_characters', 'n_characters',
+             'fm_sum_of_squares', 'fm_apsd', 'fm_note', 'me_tree_length',
+             'mp_consensus', 'mp_majority_cutoff', 'mp_pool_capped', 'mp_plateau_incomplete',
+             'bremer_complete', 'bremer_seconds', 'bayes_generations', 'bayes_generations_requested',
+             'bayes_samplefreq', 'bayes_samples', 'bayes_burnin', 'bayes_runs', 'bayes_asdsf',
+             'bayes_mean_lnl', 'bayes_sd_lnl', 'bayes_acceptance', 'bayes_seconds', 'bayes_note',
+             'bayes_chains', 'bayes_parallel', 'bayes_psrf_tl', 'bayes_swap_rate', 'bayes_stop_reason',
+             'bayes_history', 'bayes_ess_min', 'bayes_worst_ess', 'bayes_psrf_max', 'bayes_worst_psrf',
+             'bayes_converged', 'bayes_param_table', 'bayes_split_table', 'bayes_topologies', 'bayes_trace',
+             'bayes_ess_good', 'bayes_brlen_prior', 'bayes_prior_only', 'bayes_lambda', 'bayes_prior_check')
+MP_KEYS = ('mp_replicates', 'mp_best_hits', 'mp_n_trees', 'mp_length', 'mp_consensus',
+           'mp_majority_cutoff', 'mp_pool_capped', 'mp_plateau_incomplete')
 
-# Note: the frontend is served same-origin by this app, so no permissive CORS
-# headers are needed (the previous Access-Control-Allow-Origin '*' was removed).
 
-@app.route('/api/test', methods=['GET', 'OPTIONS'])
+class InputError(ValueError):
+    """Entrada inválida, com mensagem para o usuário."""
+
+
+def _number(value, default, kind=int):
+    try:
+        return kind(value or default)
+    except (TypeError, ValueError):
+        return default
+
+
+@app.route('/api/test')
 def test_connection():
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
     return jsonify({
         'status': 'connected',
         'message': 'MyTrees Backend Server is Active!',
         'engine': 'Python v3 (Flask)',
         'capabilities': ['none/hamming', 'p-distance', 'JC69', 'K2P', 'F84', 'TN93', 'LogDet', 'UPGMA', 'WPGMA', 'NJ',
                          'BIONJ', 'Fitch-Margoliash', 'Minimum Evolution', 'Maximum Parsimony',
-                         'Maximum Likelihood (GTR family, Mk/Mkv, +G4, SH-aLRT)']
+                         'Maximum Likelihood (GTR family, Mk/Mkv, +G4, SH-aLRT)'],
     })
 
-@app.route('/api/build_tree', methods=['POST', 'OPTIONS'])
+
+# ─── Construção da árvore ────────────────────────────────────────────────────
+
+def _read_sequences(data):
+    text = data.get('alignmentText', '')
+    seqs = mytrees.parse_alignment_auto(text) if text.strip() else data.get('seqs', {})
+    if not seqs:
+        raise InputError('Nenhuma sequência biológica válida carregada.')
+    seqs = {k.strip(): v.replace(' ', '').upper() for k, v in seqs.items() if k.strip()}
+    lengths = [len(v) for v in seqs.values()]
+    if len(set(lengths)) > 1:
+        common = max(set(lengths), key=lengths.count)
+        bad = [f'{k} ({len(v)})' for k, v in seqs.items() if len(v) != common][:6]
+        raise InputError(f'As linhas não têm o mesmo número de caracteres (a maioria tem {common}). '
+                         f'Confira: {", ".join(bad)}. Sequências de DNA precisam estar alinhadas.')
+    if len(seqs) < 2:
+        raise InputError('Você precisa fornecer pelo menos 2 sequências (táxons) para construir uma árvore filogenética.')
+    if len(seqs) > MAX_TAXA:
+        raise InputError(f'Você forneceu {len(seqs)} sequências. O MyTrees aceita um limite máximo de {MAX_TAXA} '
+                         'sequências simultâneas para garantir o desempenho do cálculo e evitar que seu navegador '
+                         'fique sem memória ao renderizar o gráfico. Por favor, divida suas espécies em subgrupos.')
+    return seqs, text
+
+
+def _parsimony_options(data):
+    reps = data.get('parsimonyReps')
+    return {
+        'intensity': data.get('parsimonyIntensity', 'exhaustive'),
+        'rearrange': data.get('parsimonyRearrange', 'tbr'),
+        'n_reps': int(reps) if reps and str(reps).isdigit() else None,
+        'consensus': 'majority' if data.get('consensus') == 'majority' else 'strict',
+        'majority_cutoff': _number(data.get('majorityCutoff'), 50),
+    }
+
+
+def _bayes_options(data):
+    """Opções da Bayesiana vindas do formulário."""
+    stop = data.get('bayesStopAsdsf', 0.01)
+    try:
+        stop = float(stop)
+    except (TypeError, ValueError):
+        stop = 0.01
+    return {
+        'gamma': str(data.get('gamma', '')).lower() in ('1', 'true', 'on', 'yes'),
+        'generations': max(1000, min(_number(data.get('bayesGenerations'), 1000000), 50000000)),
+        'nchains': max(1, min(_number(data.get('bayesChains'), 1), 8)),
+        'nruns': max(2, min(_number(data.get('bayesRuns'), mytrees.default_bayes_runs()), 8)),
+        'stop_asdsf': stop if stop > 0 else None,
+        'brlen_prior': 'exp' if data.get('bayesBrlenPrior') == 'exp' else 'gammadir',
+        'prior_only': str(data.get('bayesPriorOnly', '')).lower() in ('1', 'true', 'on', 'yes'),
+    }
+
+
+def _tree_from_alignment(data, control=None):
+    method, model = data.get('method', 'NJ'), data.get('model', 'JC69')
+    bootstrap = _number(data.get('bootstrap'), 0)
+    outgroup = data.get('outgroup') or None
+    seqs, text = _read_sequences(data)
+    taxa, matrix, matrix_stats = mytrees.compute_distance_matrix(seqs, model)
+    popts = _parsimony_options(data)
+    mp_result = bremer = None
+    rooted = False
+
+    if method == 'BAYES':
+        # MCMC; o suporte é a probabilidade posterior, sem bootstrap. Como
+        # trabalho em segundo plano (control) não há limite de tempo: para ao
+        # convergir, ao atingir o máximo de gerações ou quando o usuário pede.
+        control = control or {}
+        tree = mytrees.bayesian_tree(seqs, model, outgroup=outgroup, **_bayes_options(data),
+                                     progress=control.get('progress'), stop_event=control.get('stop'),
+                                     max_seconds=None if control else 600.0)
+        rooted = True
+    elif method == 'ML':
+        # o nº de "réplicas de bootstrap" vira o nº de réplicas RELL do SH-aLRT
+        gamma = str(data.get('gamma', '')).lower() in ('1', 'true', 'on', 'yes')
+        tree = mytrees.maximum_likelihood_tree(seqs, model, gamma=gamma, sh_alrt_reps=bootstrap, outgroup=outgroup)
+        rooted = True
+    elif method == 'MP':
+        tree, mp_result = mytrees.maximum_parsimony_tree(seqs, **popts)
+        bremer_time = max(0.0, min(_number(data.get('bremerTime'), 0.0, float), 600.0))
+        if mp_result is not None and bremer_time > 0:
+            bremer = mytrees.parsimony_bremer(mp_result, time_limit=bremer_time, tbr=popts['rearrange'] == 'tbr')
+        if bootstrap > 0:
+            tree = mytrees.bootstrap_support(seqs, bootstrap, method, model, outgroup=outgroup,
+                                             parsimony_options=popts, base_tree=tree)
+            rooted = True
+    elif bootstrap > 0 and method in DISTANCE_METHODS:
+        tree = mytrees.bootstrap_support(seqs, bootstrap, method, model, outgroup=outgroup)
+        rooted = True
+    else:
+        tree = mytrees.build_distance_tree(taxa, matrix, method)
+
+    if outgroup and not rooted:
+        mp_info = {k: tree.metadata[k] for k in MP_KEYS if tree.metadata.get(k) is not None}
+        tree = mytrees.reroot(tree, outgroup)
+        tree.metadata.update(mp_info)
+    mytrees.order_children(tree, list(seqs))
+
+    mp_newicks = []
+    if mp_result is not None:
+        # valores por bipartição: valem em qualquer enraizamento
+        if len(mp_result.trees) > 1:
+            mytrees.attach_split_values(tree, mp_result.taxa, mp_result.freq, 'mpt_freq')
+        if bremer is not None:
+            mytrees.attach_split_values(tree, mp_result.taxa, bremer['values'], 'bremer', default=0)
+            tree.metadata['bremer_complete'] = bremer['complete']
+            tree.metadata['bremer_seconds'] = bremer['seconds']
+        mp_newicks = mytrees.mp_tree_newicks(mp_result, outgroup, list(seqs))
+
+    labels = data.get('characters')
+    if not isinstance(labels, list) or not labels:
+        labels = mytrees.parse_character_labels(text) if text else []
+    labels = [c if isinstance(c, dict) else {} for c in labels]
+    try:
+        char_map = mytrees.map_characters(seqs, tree, labels, outgroup=outgroup)
+    except Exception:
+        traceback.print_exc()
+        char_map = None
+
+    # MP: o comprimento é o das árvores mais parcimoniosas (o consenso estrito
+    # pode ter politomias "duras", mais longas)
+    length = tree.metadata.get('mp_length') if method == 'MP' else None
+    tree.metadata['parsimony_score'] = float(length) if length is not None else mytrees.fitch_parsimony_score(tree, seqs)
+    tree.metadata.update(mytrees.parsimony_indices(seqs, tree, tree.metadata['parsimony_score']))
+
+    stats = mytrees.tree_stats(tree)
+    stats.update({k: tree.metadata[k] for k in STAT_KEYS if tree.metadata.get(k) is not None})
+    stats.update(matrix_stats)
+    stats['base_frequencies'] = mytrees.get_base_frequencies(list(seqs.values()))
+    extra = {
+        'mp_trees': mp_newicks,
+        'char_matrix': {'taxa': list(seqs),
+                        'rows': [[mytrees.cell_notation(c) for c in seqs[t]] for t in seqs]},
+    }
+    if char_map is not None:
+        stats['characters_mapped'] = char_map['mapped']
+        stats['character_states_stored'] = char_map['states_stored']
+        extra['characters'] = char_map['characters']
+    return tree, taxa, matrix, stats, method, extra
+
+
+def _tree_from_distances(data):
+    taxa, matrix = data.get('taxa', []), data.get('matrix', [])
+    if data.get('matrixText', '').strip():
+        taxa, matrix = mytrees.parse_phylip_matrix(data['matrixText'])
+    if len(taxa) < 2:
+        raise InputError('Matriz inválida. Forneça uma matriz de distâncias (CSV ou PHYLIP) com pelo menos 2 táxons.')
+    if len(taxa) > MAX_TAXA:
+        raise InputError(f'Sua matriz contém {len(taxa)} táxons. O limite máximo da aplicação é de {MAX_TAXA} '
+                         'para evitar travamentos de memória no seu navegador.')
+    method = data.get('method', 'NJ')
+    if method in ('MP', 'ML', 'BAYES'):        # precisam de caracteres
+        method = 'NJ'
+    tree = mytrees.build_distance_tree(taxa, matrix, method)
+    if data.get('outgroup'):
+        tree = mytrees.reroot(tree, data['outgroup'])
+    stats = mytrees.tree_stats(tree)
+    stats.update(mytrees.analyze_matrix_stats(taxa, matrix))
+    return tree, taxa, matrix, stats, method, {}
+
+
+def _build_response(data, control=None):
+    """(corpo da resposta, status HTTP) de uma construção de árvore."""
+    if data.get('inputType', 'alignment') == 'alignment':
+        def builder(d):
+            return _tree_from_alignment(d, control)
+    elif data.get('inputType') == 'matrix':
+        builder = _tree_from_distances
+    else:
+        return {'error': 'Tipo de entrada não reconhecido.'}, 400
+    try:
+        tree, taxa, matrix, stats, method, extra = builder(data)
+    except (InputError, mytrees.MatrixParseError, mytrees.OutgroupError) as e:
+        return {'error': str(e)}, 400
+    except Exception:
+        traceback.print_exc()
+        return {'error': 'Falha no cálculo filogenético. Verifique os dados de entrada.'}, 500
+    if 'bootstrap_reps' in tree.metadata:
+        stats['bootstrap_reps'] = tree.metadata['bootstrap_reps']
+    return {
+        **extra,
+        'tree': tree.to_dict(),
+        'newick': tree.to_newick() + ';',
+        'taxa': taxa,
+        'matrix': matrix,
+        'stats': stats,
+        'method': method,
+        'model': data.get('model', 'JC69'),
+    }, 200
+
+
+@app.route('/api/build_tree', methods=['POST'])
 @login_required
 def build_tree():
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
-        
-    data = request.json or {}
-    
-    # 1. Inputs
-    input_type = data.get('inputType', 'alignment')  # 'alignment' or 'matrix'
-    method = data.get('method', 'NJ')              # NJ, UPGMA, WPGMA, FM, ME, MP, ML
-    model = data.get('model', 'JC69')              # JC69, K2P, F84, TN93, LogDet, p-distance, none
+    body, status = _build_response(request.json or {})
+    return jsonify(body), status
+
+
+# ─── Bayesiana em segundo plano ──────────────────────────────────────────────
+# A MCMC pode levar de segundos a horas: roda numa thread (que distribui as
+# corridas em processos), e a página acompanha o progresso e pode pará-la.
+
+BAYES_JOBS = {}
+BAYES_LOCK = threading.Lock()
+BAYES_IDLE_STOP = 300          # s sem consulta da página: a análise é parada
+BAYES_KEEP = 3600              # s que um resultado fica guardado
+
+
+def _bayes_job(job_id):
+    with BAYES_LOCK:
+        job = BAYES_JOBS.get(job_id)
+    if job is None or job['user'] != current_user.get_id():
+        return None
+    return job
+
+
+def _run_bayes_job(job, data):
+    def progress(p):
+        job['progress'] = p
+        if time.time() - job['last_poll'] > BAYES_IDLE_STOP:
+            job['stop'].set()                   # página fechada: não gasta a máquina à toa
+
+    body, status = _build_response(data, {'progress': progress, 'stop': job['stop']})
+    job['finished'] = time.time()
+    if status == 200:
+        job['result'], job['status'] = body, 'done'
+    else:
+        job['error'], job['status'] = body.get('error', 'Falha na análise.'), 'error'
+
+
+@app.route('/api/bayes/start', methods=['POST'])
+@login_required
+def bayes_start():
+    data = dict(request.json or {})
+    data['method'], data['inputType'] = 'BAYES', 'alignment'
     try:
-        bootstrap = int(data.get('bootstrap', 0) or 0)
-    except (TypeError, ValueError):
-        bootstrap = 0
-
-    # Distance-based methods that work on a distance matrix (and support bootstrap)
-    DISTANCE_METHODS = ('NJ', 'BIONJ', 'UPGMA', 'WPGMA', 'FM', 'ME')
-
-    def build_distance_tree(t, m):
-        if method == 'UPGMA':
-            return mytrees.upgma(t, m, weighted=False)
-        if method == 'WPGMA':
-            return mytrees.upgma(t, m, weighted=True)
-        if method == 'FM':
-            return mytrees.fitch_margoliash(t, m)
-        if method == 'ME':
-            return mytrees.minimum_evolution(t, m)
-        if method == 'BIONJ':
-            return mytrees.bionj(t, m)
-        return mytrees.neighbor_joining(t, m)
-    
-    # 2. Logic based on input type
-    taxa = []
-    matrix = []
-    newick = ""
-    stats = {}
-    
-    try:
-        if input_type == 'alignment':
-            # Receive sequence map
-            seqs_raw = data.get('seqs', {})
-            # Parse alignments if text is passed instead
-            raw_text = data.get('alignmentText', '')
-            
-            if raw_text.strip():
-                seqs = mytrees.parse_alignment_auto(raw_text)
-            else:
-                seqs = seqs_raw
-                
-            if not seqs:
-                return jsonify({'error': 'Nenhuma sequência biológica válida carregada.'}), 400
-                
-            # Clean seqs keys and values
-            seqs = {k.strip(): v.replace(" ", "").upper() for k, v in seqs.items() if k.strip()}
-
-            # Matriz/alinhamento precisa ter o mesmo nº de caracteres em todas as
-            # linhas. Antes as linhas curtas eram completadas com '-' sem aviso,
-            # o que escondia leituras erradas e sequências não alinhadas.
-            lens = {k: len(v) for k, v in seqs.items()}
-            if seqs and len(set(lens.values())) > 1:
-                common = max(set(lens.values()), key=list(lens.values()).count)
-                bad = [f'{k} ({n})' for k, n in lens.items() if n != common][:6]
-                return jsonify({'error': f'As linhas não têm o mesmo número de caracteres (a maioria tem {common}). '
-                                         f'Confira: {", ".join(bad)}. Sequências de DNA precisam estar alinhadas.'}), 400
-                
-            if len(seqs) < 2:
-                return jsonify({'error': 'Você precisa fornecer pelo menos 2 sequências (táxons) para construir uma árvore filogenética.'}), 400
-                
-            if len(seqs) > 200:
-                return jsonify({'error': f'Você forneceu {len(seqs)} sequências. O MyTrees aceita um limite máximo de 200 sequências simultâneas para garantir o desempenho do cálculo e evitar que seu navegador fique sem memória ao renderizar o gráfico. Por favor, divida suas espécies em subgrupos.'}), 400
-            
-            # Compute distance matrix
-            taxa, matrix, matrix_stats = mytrees.compute_distance_matrix(seqs, model)
-
-            # Build tree
-            outgroup = data.get('outgroup')
-            reps = data.get('parsimonyReps')
-            parsimony_options = {
-                'intensity': data.get('parsimonyIntensity', 'exhaustive'),
-                'rearrange': data.get('parsimonyRearrange', 'tbr'),
-                'n_reps': int(reps) if reps and str(reps).isdigit() else None,
-            }
-            gamma = str(data.get('gamma', '')).lower() in ('1', 'true', 'on', 'yes')
-            rooted = False
-            if method == 'ML':
-                # ML: busca NNI a partir de BIONJ; o "bootstrap" escolhido vira o
-                # nº de réplicas RELL do SH-aLRT (suporte rápido do IQ-TREE/PhyML).
-                tree = mytrees.maximum_likelihood_tree(seqs, model, gamma=gamma,
-                                                       sh_alrt_reps=bootstrap,
-                                                       outgroup=outgroup or None)
-                rooted = True
-            elif bootstrap > 0 and method in ('UPGMA', 'WPGMA', 'NJ', 'BIONJ', 'FM', 'ME', 'MP'):
-                # Cada réplica usa o mesmo método da árvore principal; o suporte é
-                # escrito depois do enraizamento pelo outgroup.
-                tree = mytrees.bootstrap_support(seqs, bootstrap, method, model,
-                                                 outgroup=outgroup or None,
-                                                 parsimony_options=parsimony_options)
-                rooted = True
-            elif method == 'MP':
-                tree = mytrees.maximum_parsimony_tree(seqs, **parsimony_options)
-            else:
-                tree = build_distance_tree(taxa, matrix)
-
-            mp_info = {k: tree.metadata.get(k) for k in ('mp_replicates', 'mp_best_hits', 'mp_n_trees', 'mp_length')
-                       if tree.metadata.get(k) is not None}
-            if outgroup and not rooted:
-                tree = mytrees.reroot(tree, outgroup)
-            tree.metadata.update(mp_info)
-            # mesma topologia → mesmo desenho em toda execução
-            mytrees.order_children(tree, list(seqs.keys()))
-
-            newick = tree.to_newick()
-            
-            # Estatísticas da árvore final, para qualquer método (como o PAUP*
-            # faz com "describetrees"): comprimento de parcimônia, CI, RI, RC,
-            # HI e CI sem caracteres não informativos.
-            if seqs:
-                # MP: o comprimento é o das árvores mais parcimoniosas. O consenso
-                # estrito pode ter politomias "duras", cujo comprimento é maior.
-                p_score = float(tree.metadata['mp_length']) if method == 'MP' and tree.metadata.get('mp_length') is not None \
-                    else mytrees.fitch_parsimony_score(tree, seqs)
-                tree.metadata['parsimony_score'] = p_score
-                tree.metadata.update(mytrees.parsimony_indices(seqs, tree, p_score))
-                # A lnL (com AIC/BIC) só é calculada no método ML, onde é o
-                # próprio critério. Otimizar a verossimilhança de toda árvore de
-                # NJ/UPGMA/MP deixava análises simples vários segundos mais lentas.
-                # (mytrees.tree_log_likelihood continua disponível se precisar.)
-
-            stats = mytrees.tree_stats(tree)
-            for k in ('log_likelihood', 'aic', 'aicc', 'bic', 'ml_model', 'ml_params', 'ml_n_params',
-                      'ml_nni_rounds', 'ml_seconds', 'ml_note', 'support_type', 'sh_alrt_reps',
-                      'outgroup_warning', 'mp_replicates', 'mp_best_hits', 'mp_n_trees',
-                      'parsimony_score', 'consistency_index', 'retention_index',
-                      'rescaled_consistency_index', 'homoplasy_index', 'ci_excluding_uninformative',
-                      'min_steps', 'max_steps', 'informative_characters', 'n_characters',
-                      'fm_sum_of_squares', 'fm_apsd', 'fm_note', 'me_tree_length'):
-                if tree.metadata.get(k) is not None:
-                    stats[k] = tree.metadata[k]
-            
-            # Merge matrix stats
-            stats.update(matrix_stats)
-            # Empirical nucleotide frequencies (for the statistics view)
-            try:
-                stats['base_frequencies'] = mytrees.get_base_frequencies(list(seqs.values()))
-            except Exception:
-                pass
-
-        elif input_type == 'matrix':
-            # Receive pre-computed matrix
-            taxa = data.get('taxa', [])
-            matrix = data.get('matrix', [])
-            
-            # Parse matrix from text if passed
-            raw_matrix_text = data.get('matrixText', '')
-            if raw_matrix_text.strip():
-                taxa, matrix = mytrees.parse_phylip_matrix(raw_matrix_text)
-                
-            if not taxa or len(taxa) < 2:
-                return jsonify({'error': 'Matriz inválida. Forneça uma matriz de distâncias (CSV ou PHYLIP) com pelo menos 2 táxons.'}), 400
-                
-            if len(taxa) > 200:
-                return jsonify({'error': f'Sua matriz contém {len(taxa)} táxons. O limite máximo da aplicação é de 200 para evitar travamentos de memória no seu navegador.'}), 400
-                
-            # Build tree from matrix (MP & ML require alignments, fall back to NJ)
-            if method in ('MP', 'ML'):
-                method = 'NJ'  # Override to Neighbor Joining
-
-            tree = build_distance_tree(taxa, matrix)
-            
-            outgroup = data.get('outgroup')
-            if outgroup:
-                tree = mytrees.reroot(tree, outgroup)
-
-            newick = tree.to_newick()
-            stats = mytrees.tree_stats(tree)
-            
-            # Analyze matrix stats
-            matrix_stats = mytrees.analyze_matrix_stats(taxa, matrix)
-            stats.update(matrix_stats)
-            
-        else:
-            return jsonify({'error': 'Tipo de entrada não reconhecido.'}), 400
-            
-        # Surface bootstrap replicate count in stats when present
-        if 'bootstrap_reps' in tree.metadata:
-            stats['bootstrap_reps'] = tree.metadata['bootstrap_reps']
-
-        return jsonify({
-            # Structured tree preserves internal-node metadata (e.g. bootstrap
-            # support) that a bare Newick string would lose.
-            'tree': tree.to_dict(),
-            'newick': newick + ";",
-            'taxa': taxa,
-            'matrix': matrix,
-            'stats': stats,
-            'method': method,
-            'model': model
-        })
-        
-    except (mytrees.MatrixParseError, mytrees.OutgroupError) as e:
-        # Erros de leitura da matriz e de outgroup não encontrado já vêm com
-        # mensagem pronta para o usuário.
+        seqs, _ = _read_sequences(data)
+    except (InputError, mytrees.MatrixParseError) as e:
         return jsonify({'error': str(e)}), 400
-    except Exception:
-        # Log full details server-side; return a generic message to the client
-        # so internal structure / stack traces are not leaked.
-        traceback.print_exc()
-        return jsonify({'error': 'Falha no cálculo filogenético. Verifique os dados de entrada.'}), 500
-
-# ─── Literatura científica ────────────────────────────────────────────────────
-# Fonte principal: OpenAlex (https://openalex.org), índice aberto com mais de
-# 250 milhões de trabalhos de TODAS as áreas (não só saúde), gratuito e sem
-# chave de API. Se ele falhar ou não achar nada, usamos o Europe PMC como reserva.
-
-OPENALEX_URL = 'https://api.openalex.org/works'
-EUROPEPMC_URL = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
-_LIT_HEADERS = {'User-Agent': 'MyTrees/1.0 (phylogenetics workspace)'}
-
-
-def _http_json(url, timeout=10):
-    import json
-    import urllib.request
-    # Certificado HTTPS verificado (antes a verificação era desligada).
-    req = urllib.request.Request(url, headers=_LIT_HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode('utf-8'))
+    og = mytrees.check_outgroups(list(seqs), data.get('outgroup', '') or '')
+    if og and og.get('missing'):
+        names = ', '.join(m['name'] for m in og['missing'])
+        return jsonify({'error': f'Outgroup não encontrado na matriz: {names}.'}), 400
+    user = current_user.get_id()
+    now = time.time()
+    with BAYES_LOCK:
+        for jid, j in list(BAYES_JOBS.items()):
+            if j['user'] == user and j['status'] == 'running':
+                j['stop'].set()                 # uma análise por usuário
+            if j.get('finished') and now - j['finished'] > BAYES_KEEP:
+                del BAYES_JOBS[jid]
+        job_id = uuid.uuid4().hex
+        job = BAYES_JOBS[job_id] = {
+            'user': user, 'status': 'running', 'progress': None, 'result': None, 'error': None,
+            'stop': threading.Event(), 'last_poll': now, 'started': now, 'finished': None,
+        }
+    threading.Thread(target=_run_bayes_job, args=(job, data), daemon=True).start()
+    return jsonify({'job': job_id})
 
 
-def _strip_tags(text):
-    return re.sub(r'<[^>]+>', '', text or '').strip()
+@app.route('/api/bayes/status/<job_id>')
+@login_required
+def bayes_status(job_id):
+    job = _bayes_job(job_id)
+    if job is None:
+        return jsonify({'error': 'Análise não encontrada (o servidor pode ter sido reiniciado).'}), 404
+    job['last_poll'] = time.time()
+    out = {'status': job['status'], 'progress': job['progress'], 'stopping': job['stop'].is_set()}
+    if job['status'] == 'done':
+        out['result'] = job['result']
+    elif job['status'] == 'error':
+        out['error'] = job['error']
+    return jsonify(out)
 
 
-def _openalex_abstract(inverted_index):
-    """O OpenAlex guarda o resumo como índice invertido {palavra: [posições]}."""
-    if not inverted_index:
-        return ''
-    positions = []
-    for word, idxs in inverted_index.items():
-        for i in idxs:
-            positions.append((i, word))
-    positions.sort()
-    return ' '.join(w for _, w in positions)
-
-
-def _parse_year_range(data):
-    """Lê year_from / year_to do pedido. Devolve (ano_inicial, ano_final),
-    cada um podendo ser None (sem limite naquele lado). Ignora valores
-    inválidos e inverte o intervalo se vier ao contrário."""
-    import datetime
-    max_year = datetime.date.today().year + 1
-
-    def one(v):
-        try:
-            y = int(str(v).strip())
-        except (TypeError, ValueError):
-            return None
-        return y if 1500 <= y <= max_year else None
-
-    y_from, y_to = one(data.get('year_from')), one(data.get('year_to'))
-    if y_from and y_to and y_from > y_to:
-        y_from, y_to = y_to, y_from
-    return y_from, y_to
-
-
-def search_openalex(query, limit=10, year_from=None, year_to=None):
-    import urllib.parse
-    query_params = {
-        'search': query,
-        'per-page': max(1, min(int(limit), 50)),
-        'select': 'id,doi,display_name,publication_year,authorships,primary_location,'
-                  'abstract_inverted_index,cited_by_count,open_access',
-    }
-    # Filtro de ano do OpenAlex: publication_year:2010-2020, >2009 ou <2021
-    if year_from and year_to:
-        query_params['filter'] = f'publication_year:{year_from}-{year_to}'
-    elif year_from:
-        query_params['filter'] = f'publication_year:>{year_from - 1}'
-    elif year_to:
-        query_params['filter'] = f'publication_year:<{year_to + 1}'
-    params = urllib.parse.urlencode(query_params)
-    data = _http_json(f'{OPENALEX_URL}?{params}', timeout=12)
-    papers = []
-    for w in data.get('results', []):
-        authors = [((a.get('author') or {}).get('display_name') or '') for a in (w.get('authorships') or [])]
-        authors = [a for a in authors if a]
-        author_str = ', '.join(authors[:6]) + (' et al.' if len(authors) > 6 else '')
-        source = ((w.get('primary_location') or {}).get('source') or {}).get('display_name') or ''
-        doi = w.get('doi') or ''
-        oa = (w.get('open_access') or {}).get('oa_url') or ''
-        papers.append({
-            'title': _strip_tags(w.get('display_name')) or 'Sem título',
-            'authors': author_str or 'Autores não informados',
-            'year': w.get('publication_year') or '',
-            'journal': source,
-            'abstract': _openalex_abstract(w.get('abstract_inverted_index')) or 'Resumo não disponível.',
-            'link': doi or w.get('id') or '#',
-            'open_access_url': oa,
-            'citations': w.get('cited_by_count') or 0,
-            'source': 'OpenAlex',
-        })
-    return papers
-
-
-def search_europepmc(query, limit=10, year_from=None, year_to=None):
-    import urllib.parse
-    if year_from or year_to:
-        query = f'({query}) AND PUB_YEAR:[{year_from or 1500} TO {year_to or 3000}]'
-    params = urllib.parse.urlencode({
-        'query': query, 'format': 'json', 'resultType': 'core',
-        'pageSize': max(1, min(int(limit), 50)),
-    })
-    data = _http_json(f'{EUROPEPMC_URL}?{params}', timeout=20)
-    papers = []
-    for p in data.get('resultList', {}).get('result', [])[:limit]:
-        pmid, doi = p.get('pmid', ''), p.get('doi', '')
-        papers.append({
-            'title': _strip_tags(p.get('title')) or 'Sem título',
-            'authors': p.get('authorString', 'Autores não informados'),
-            'year': p.get('pubYear', ''),
-            'journal': p.get('journalTitle', ''),
-            'abstract': _strip_tags(p.get('abstractText')) or 'Resumo não disponível.',
-            'link': f'https://doi.org/{doi}' if doi else (f'https://europepmc.org/article/MED/{pmid}' if pmid else '#'),
-            'open_access_url': '',
-            'citations': p.get('citedByCount', 0),
-            'source': 'Europe PMC',
-        })
-    return papers
-
-
-def search_literature(query, limit=10, year_from=None, year_to=None):
-    """OpenAlex primeiro; Europe PMC se o OpenAlex falhar ou vier vazio."""
-    try:
-        papers = search_openalex(query, limit, year_from, year_to)
-        if papers:
-            return papers
-    except Exception as e:
-        print('OpenAlex indisponível, usando Europe PMC:', e)
-    try:
-        return search_europepmc(query, limit, year_from, year_to)
-    except Exception as e:
-        print('Europe PMC indisponível:', e)
-        raise
+@app.route('/api/bayes/stop/<job_id>', methods=['POST'])
+@login_required
+def bayes_stop(job_id):
+    job = _bayes_job(job_id)
+    if job is None:
+        return jsonify({'error': 'Análise não encontrada.'}), 404
+    job['stop'].set()
+    return jsonify({'ok': True})
 
 
 @app.route('/api/inspect_matrix', methods=['POST'])
 @login_required
 def inspect_matrix():
-    """Lê a matriz com o MESMO leitor da análise e devolve os nomes dos
-    táxons (para a lista de sugestões do campo de outgroup) e a conferência
-    dos outgroups digitados. Não calcula árvore."""
+    """Táxons e nomes de caracteres da matriz, lidos com o mesmo leitor da
+    análise, e a conferência dos outgroups digitados. Não calcula árvore."""
     data = request.json or {}
     text = data.get('text', '') or ''
     out = {'taxa': [], 'nchar': 0, 'outgroup': None}
@@ -474,12 +389,11 @@ def inspect_matrix():
         return jsonify(out)
     try:
         seqs = mytrees.parse_alignment_auto(text)
-        if not seqs:
-            taxa, _m = mytrees.parse_phylip_matrix(text)
+        if seqs:
+            out.update(taxa=list(seqs), nchar=max(len(v) for v in seqs.values()),
+                       characters=mytrees.parse_character_labels(text))
         else:
-            taxa = list(seqs)
-        out['taxa'] = taxa
-        out['nchar'] = max((len(v) for v in seqs.values()), default=0) if seqs else 0
+            out['taxa'] = mytrees.parse_phylip_matrix(text)[0]
     except mytrees.MatrixParseError as e:
         out['error'] = str(e)
         return jsonify(out)
@@ -487,220 +401,294 @@ def inspect_matrix():
         traceback.print_exc()
         out['error'] = 'Não foi possível ler os dados.'
         return jsonify(out)
-
-    requested = mytrees.parse_outgroup_list(data.get('outgroup', '') or '')
-    if requested:
-        import difflib
-        norm = {}
-        for t in out['taxa']:
-            norm.setdefault(mytrees._normalize_taxon_name(t), []).append(t)
-        found, missing, ambiguous = [], [], []
-        for nm in requested:
-            k = mytrees._normalize_taxon_name(nm)
-            if k in norm and len(norm[k]) == 1:
-                found.append(norm[k][0])
-            elif k in norm:
-                ambiguous.append(nm)
-            else:
-                sug = difflib.get_close_matches(k, list(norm), n=1, cutoff=0.6)
-                missing.append({'name': nm, 'suggestion': norm[sug[0]][0] if sug else None})
-        out['outgroup'] = {'found': found, 'missing': missing, 'ambiguous': ambiguous}
+    out['outgroup'] = mytrees.check_outgroups(out['taxa'], data.get('outgroup', '') or '')
     return jsonify(out)
 
 
-@app.route('/api/search_literature', methods=['POST'])
-@app.route('/api/search_pubmed', methods=['POST'])   # nome antigo, mantido por compatibilidade
+@app.route('/api/parse_characters', methods=['POST'])
 @login_required
-def search_pubmed():
+def parse_characters():
+    """Lista de caracteres colada (texto livre, NEXUS ou xread) → [{name, states}]."""
     data = request.json or {}
-    query_text = (data.get('query') or '').strip()
     try:
-        limit = max(1, min(int(data.get('limit', 10)), 50))
-    except (TypeError, ValueError):
-        limit = 10
-    if not query_text:
-        return jsonify({'error': 'Consulta vazia.'}), 400
-    year_from, year_to = _parse_year_range(data)
-    try:
-        return jsonify({'papers': search_literature(query_text, limit, year_from, year_to)})
+        return jsonify({'characters': mytrees.parse_character_labels(data.get('text', '') or '', allow_plain=True)})
     except Exception:
         traceback.print_exc()
-        return jsonify({'error': 'Não foi possível consultar as bases de artigos agora. Tente de novo em instantes.'}), 502
+        return jsonify({'error': 'Não foi possível ler a lista de caracteres.'}), 400
 
 
-def fetch_papers_from_keywords(keywords_list, taxa_list, year_from=None, year_to=None):
-    import random
+# ─── Interpretação por IA ────────────────────────────────────────────────────
 
-    if not taxa_list and not keywords_list:
-        return []
+def _character_context(chars, clades, limit_chars=400, limit_clades=80):
+    """Lista de caracteres e sinapomorfias de cada clado, para a IA citar os
+    caracteres reais da matriz."""
+    if not chars and not clades:
+        return ''
 
-    query_parts = []
-    if keywords_list:
-        clean_kw = [k.strip() for k in keywords_list if len(k.strip()) > 2]
-        if clean_kw:
-            query_parts.append('(' + ' OR '.join(f'"{k}"' for k in clean_kw) + ')')
+    def state(c, sym):
+        label = ((c or {}).get('state_labels') or {}).get(sym)
+        return f'{sym} ({label})' if label else sym
 
-    if taxa_list:
-        sample_taxa = random.sample(taxa_list, min(3, len(taxa_list)))
-        clean_tx = []
-        for t in sample_taxa:
-            if len(t) >= 4 and not t.lower().startswith('seq') and 'outgroup' not in t.lower():
-                # Só as letras (sem underlines e blocos com números); palavras
-                # com 4+ letras para ignorar siglas (ex.: MN, MW, LC)
-                words = [w for w in re.findall(r'[A-Za-z]+', t) if len(w) >= 4 and w.lower() != 'outgroup']
-                if words:
-                    clean_tx.append(' '.join(words[:2]))   # gênero + espécie
-        if clean_tx:
-            query_parts.append('(' + ' OR '.join(f'"{t}"' for t in clean_tx) + ')')
+    lines = []
+    by_index = {}
+    if chars:
+        lines.append('LISTA DE CARACTERES (nº. nome: estados; passos na árvore, CI):')
+        for c in chars[:limit_chars]:
+            if not isinstance(c, dict):
+                continue
+            i = c.get('index', 0)
+            by_index[i] = c
+            labels = c.get('state_labels') or {}
+            states = ', '.join(f'{k} = {v}' for k, v in labels.items()) or ', '.join(c.get('states') or [])
+            notes = []
+            if c.get('steps') is not None:
+                notes.append(f"{c['steps']} passos")
+            if c.get('ci') is not None:
+                notes.append(f"CI {c['ci']}")
+            if not c.get('informative'):
+                notes.append('não informativo')
+            lines.append(f"{i + 1}. {c.get('name') or 'sem nome'}: {states}" + (f" [{'; '.join(notes)}]" if notes else ''))
+        if len(chars) > limit_chars:
+            lines.append(f'... (+{len(chars) - limit_chars} caracteres)')
+    if clades:
+        lines += ['', 'SINAPOMORFIAS POR CLADO (mudanças não ambíguas no ramo que leva ao clado; '
+                      '"homoplástico" = o caractere muda mais de uma vez na árvore):']
+        for cl in clades[:limit_clades]:
+            if not isinstance(cl, dict):
+                continue
+            members = cl.get('members') or []
+            head = f"Clado ({len(members)} táxons): {', '.join(members[:12])}" + (' ...' if len(members) > 12 else '')
+            support = []
+            if cl.get('bremer') is not None:
+                support.append(f"Bremer {cl['bremer']}")
+            if cl.get('support') is not None:
+                support.append(f"suporte {cl['support']}")
+            if cl.get('freq') is not None:
+                support.append(f"presente em {cl['freq']}% das árvores mais parcimoniosas")
+            lines.append(head + (f" [{'; '.join(support)}]" if support else ''))
+            changes = cl.get('changes') or []
+            if not changes:
+                lines.append('  - nenhuma mudança não ambígua')
+            for ch in changes[:25]:
+                j = ch.get('c', 0)
+                c = by_index.get(ch.get('c'))
+                name = (c.get('name') if c else '') or f'caractere {j + 1}'
+                lines.append(f"  - {j + 1}. {name}: {state(c, ch.get('f', '?'))} → {state(c, ch.get('t', '?'))}"
+                             + (' (homoplástico)' if ch.get('h') else ''))
+    return '\n'.join(lines)
 
-    if not query_parts:
-        query_parts.append('phylogeny')
 
-    try:
-        papers = search_literature(' AND '.join(query_parts), 5, year_from, year_to)
-    except Exception:
-        return []
-    for p in papers:
-        if len(p['abstract']) > 400:
-            p['abstract'] = p['abstract'][:400].rsplit(' ', 1)[0] + '…'
-    return papers
-
-@app.route('/api/ai_interpret', methods=['POST'])
-@login_required
-def ai_interpret():
-    api_key = os.environ.get('GROQ_API_KEY')
-    if not api_key or api_key in ('sua_chave_de_api_aqui', 'your_groq_api_key_here'):
-        return jsonify({'error': 'Chave da API do Groq não configurada. Crie uma conta 100% gratuita em console.groq.com e adicione GROQ_API_KEY no arquivo .env.'}), 400
-
-    api_key = api_key.strip()
-    data = request.json or {}
-    stats = data.get('stats', {})
-    newick = data.get('newick', '')
-    matrix = data.get('matrix', [])
-    taxa = data.get('taxa', [])
-    outgroup = data.get('outgroup')
-    tree_taxa = data.get('treeTaxa') or taxa or None
-    method_used = data.get('method') or ''
-
-    tree_facts_json = "{}"
-    if newick:
-        tree_facts_json = mytrees.extract_tree_facts(newick, outgroup_name=outgroup, taxa=tree_taxa)
-        
-    system_prompt = f"""Você é um pesquisador sênior em Sistemática Filogenética e Evolução Molecular redigindo a seção "Discussão" de um artigo científico. 
+SYSTEM_PROMPT = """Você é um pesquisador sênior em Sistemática Filogenética e Evolução Molecular redigindo a seção "Discussão" de um artigo científico.
 
 Seu objetivo é descrever a topologia da árvore filogenética fornecida e formular hipóteses biológicas profundas que expliquem essas relações.
 
 DADOS DA TOPOLOGIA (JSON RÍGIDO):
-{tree_facts_json}
+{facts}
 
-Método de reconstrução: {method_used or 'não informado'}
+Método de reconstrução: {method}
 
 Estatísticas do Cálculo:
 {stats}
-
+{characters}
 REGRAS DE GERAÇÃO:
-1. FIDELIDADE TOPOLÓGICA: A estrutura do JSON é lei. Nunca invente ou altere as relações de clados e grupos-irmãos descritas nos dados. Leia a hierarquia pela "estrutura_aninhada" e pelo campo "grupo_irmao" de cada clado; a ordem dos nomes dentro das listas é alfabética e NÃO representa ordem de ramificação.
+1. FIDELIDADE TOPOLÓGICA: A estrutura do JSON é lei. Nunca invente ou altere as relações de clados e grupos-irmãos descritas nos dados. Leia a hierarquia pela "estrutura_aninhada" e pelo campo "grupo_irmao" de cada clado (numa árvore sem raiz, pelas "biparticoes"); a ordem dos nomes dentro das listas é alfabética e NÃO representa ordem de ramificação.
 2. PÚBLICO ESPECIALIZADO: Escreva para outros cientistas. É ESTRITAMENTE PROIBIDO explicar conceitos básicos (nunca explique o que é um clado, um grupo-irmão, um ancestral comum ou uma árvore não-enraizada). Assuma que o leitor domina a cladística.
 3. JARGÃO ACADÊMICO: Utilize terminologia técnica adequada (ex: cladogênese, sinapomorfias putativas, pressão seletiva, linhagem divergente, radiação adaptativa, especiação simpátrica/alopátrica, homoplasia, host-switching).
 4. TEORIZAÇÃO EVOLUTIVA: Para os clados e grupos-irmãos do JSON, proponha hipóteses evolutivas e discuta O PORQUÊ da proximidade. Use apenas fatos biológicos amplamente estabelecidos sobre os táxons; NÃO cite mutações, resíduos, genes, datas ou valores específicos a menos que tenha alta certeza de que são corretos. Apresente explicações causais como hipóteses, não como fatos. NUNCA invente caracteres morfológicos, comportamentos, hábitats ou distribuições para um táxon: se não tiver conhecimento confiável sobre ele (por exemplo, espécies novas "sp. n." ou pouco estudadas), diga que a hipótese depende dos caracteres da matriz e não atribua traços específicos.
-4b. ENRAIZAMENTO E OUTGROUP: Siga o campo "enraizamento" do JSON. Se a árvore estiver enraizada pelo outgroup, NÃO a chame de não-enraizada; a raiz fica entre o outgroup e o restante. Táxons de outgroup servem para polarizar os caracteres: a posição relativa entre eles depende da amostragem e NÃO deve gerar propostas taxonômicas (nunca proponha elevar, rebaixar ou reclassificar gêneros ou famílias com base nessa árvore). Politomias listadas no JSON são relações não resolvidas pelos dados: não descreva ordem de divergência dentro delas.
+4b. ENRAIZAMENTO E OUTGROUP: Siga o campo "enraizamento" do JSON. Se a árvore estiver enraizada pelo outgroup, NÃO a chame de não-enraizada; a raiz fica entre o outgroup e o restante. Se o JSON disser que a árvore está SEM RAIZ, descreva só os agrupamentos (quais táxons se separam dos demais), sem raiz, linhagem basal, ordem de divergência, monofilia ou polarização de caracteres. Táxons de outgroup servem para polarizar os caracteres: a posição relativa entre eles depende da amostragem e NÃO deve gerar propostas taxonômicas (nunca proponha elevar, rebaixar ou reclassificar gêneros ou famílias com base nessa árvore). Politomias listadas no JSON são relações não resolvidas pelos dados: não descreva ordem de divergência dentro delas.
 5. TOM E ESTRUTURA: Seja direto, objetivo e analítico. Evite frases repetitivas como "Esses dois formam um grupo irmão". Vá direto para as implicações filogenéticas.
 6. PROIBIÇÃO DE CITAÇÕES EXTERNAS: É estritamente proibido citar, referenciar ou inventar artigos científicos, estudos ou literatura externa. Limite sua discussão de forma absoluta às implicações biológicas da topologia fornecida no JSON.
-7. ESTÉTICA VISUAL (ESTILO GEMINI): A formatação da sua resposta deve ser linda, moderna e altamente engajadora! Utilize muitos EMOJIS biológicos ou científicos (ex: 🧬, 🌿, 🦠, 🦇, 📊, 🔍) ao lado dos subtítulos e tópicos. Quebre o texto longo com subtítulos em Markdown (## e ###). Use MUITO **negrito** nas palavras-chave, nomes de clados e táxons. Estruture a leitura usando listas (bullet points).
-8. EXPORTAÇÃO DE KEYWORDS: Ao final da sua resposta, adicione UMA ÚNICA LINHA no formato `KEYWORDS: termo1, termo2, termo3, termo4, termo5` contendo de 5 a 7 termos científicos/evolutivos fundamentais abordados na sua análise (obrigatório escrever os termos em INGLÊS, ex: Allopatric Speciation, Coevolution, Genetic Drift).
-9. PONTUAÇÃO: Nunca use travessão (— ou –). Use vírgula, dois-pontos, parênteses ou divida em duas frases.
+7. ESTÉTICA VISUAL: A formatação da sua resposta deve ser linda, moderna e altamente engajadora! Utilize muitos EMOJIS biológicos ou científicos (ex: 🧬, 🌿, 🦠, 🦇, 📊, 🔍) ao lado dos subtítulos e tópicos. Quebre o texto longo com subtítulos em Markdown (## e ###). Use MUITO **negrito** nas palavras-chave, nomes de clados e táxons. Estruture a leitura usando listas (bullet points).
+8. PONTUAÇÃO: Nunca use travessão (— ou –). Use vírgula, dois-pontos, parênteses ou divida em duas frases.
+9. CARACTERES: Se houver a seção "CARACTERES DA MATRIZ E SINAPOMORFIAS", descreva os clados principais citando as sinapomorfias listadas (número e nome do caractere e a mudança de estado), diferencie sinapomorfias exclusivas de homoplásticas e comente o suporte (Bremer, bootstrap, frequência no consenso) quando disponível. Use SOMENTE os caracteres e estados listados; nunca invente caracteres. Se um clado não tiver mudanças não ambíguas, diga que ele não é sustentado por sinapomorfias não ambíguas.
 """
 
-    messages_payload = [{"role": "system", "content": system_prompt}]
-    
-    frontend_messages = data.get('messages', [])
-    if frontend_messages:
-        # Pega apenas a ÚLTIMA mensagem para isolar o contexto (Stateless)
-        last_message = frontend_messages[-1]
-        messages_payload.append(last_message)
-    else:
-        messages_payload.append({"role": "user", "content": "Faça uma descrição detalhada e aprofundada da topologia da árvore: aponte os clados principais, cite as espécies mais divergentes, analise os grupos-irmãos diretos e interprete as estatísticas. Use todo o seu conhecimento."})
+DEFAULT_QUESTION = ('Faça uma descrição detalhada e aprofundada da topologia da árvore: aponte os clados principais, '
+                    'cite as espécies mais divergentes, analise os grupos-irmãos diretos e interprete as estatísticas. '
+                    'Use todo o seu conhecimento.')
 
+
+# ─── Provedores de IA ────────────────────────────────────────────────────────
+# Gemma (Google AI Studio, API Gemini) e GPT-OSS (Groq). Nenhum roda na máquina:
+# o texto vai à API e volta pronto.
+GEMMA_MODELS = [m for m in (os.environ.get('GEMMA_MODEL'), 'gemma-4-31b-it', 'gemma-4-26b-a4b-it') if m]
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+_GEMMA_BUSY = {}   # modelo -> instante até o qual é evitado (sobrecarga recente)
+_PLACEHOLDER_KEYS = ('sua_chave_de_api_aqui', 'your_groq_api_key_here', 'your_gemini_api_key_here', 'sua_chave_gemini_aqui')
+
+
+def _env_key(name):
+    k = (os.environ.get(name) or '').strip()
+    return '' if not k or k in _PLACEHOLDER_KEYS else k
+
+
+def _ai_providers():
+    out = []
+    if _env_key('GEMINI_API_KEY'):
+        out.append({'id': 'gemma', 'label': 'Gemma 4 (Google AI Studio)'})
+    if _env_key('GROQ_API_KEY'):
+        out.append({'id': 'groq', 'label': 'GPT-OSS 120B (Groq)'})
+    return out
+
+
+class _AIError(Exception):
+    def __init__(self, msg, status=500):
+        super().__init__(msg)
+        self.status = status
+
+
+def _ask_gemma(prompt, question):
+    """Uma pergunta ao Gemma pela API do Google AI Studio (só biblioteca padrão).
+    Se o modelo maior estiver sobrecarregado (503/429), tenta o seguinte."""
+    import json as _json
+    import urllib.error
+    import urllib.request
+    role = 'model' if question.get('role') == 'assistant' else 'user'
+    body = _json.dumps({
+        'systemInstruction': {'parts': [{'text': prompt}]},
+        'contents': [{'role': role, 'parts': [{'text': question.get('content') or DEFAULT_QUESTION}]}],
+        'generationConfig': {'temperature': 0.4, 'topP': 0.85, 'maxOutputTokens': 16000},
+    }).encode('utf-8')
+    last = None
+    # modelo sobrecarregado (503/429) fica de lado por 2 min; uma segunda volta após pausa curta
+    now = time.time()
+    order = [m for m in GEMMA_MODELS if _GEMMA_BUSY.get(m, 0) <= now] or list(GEMMA_MODELS)
+    attempts = order + [m for m in GEMMA_MODELS]
+    for i, model in enumerate(attempts):
+        if i == len(order):
+            time.sleep(3)
+        req = urllib.request.Request(GEMINI_URL.format(model=model), data=body, method='POST', headers={
+            'Content-Type': 'application/json', 'x-goog-api-key': _env_key('GEMINI_API_KEY')})
+        try:
+            with urllib.request.urlopen(req, timeout=240) as r:
+                data = _json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            try:
+                detail = _json.loads(e.read().decode('utf-8')).get('error', {}).get('message', '')
+            except Exception:
+                detail = ''
+            last = (e.code, detail)
+            if e.code in (429, 500, 503, 504):
+                _GEMMA_BUSY[model] = time.time() + 120
+                print(f'Gemma: {model} respondeu {e.code}; tentando o próximo modelo.')
+                continue
+            if e.code in (401, 403):
+                raise _AIError('Chave do Google AI Studio recusada (GEMINI_API_KEY no .env). ' + detail, 400)
+            raise _AIError(f'Erro na requisição ao Gemma ({e.code}): {detail}')
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise _AIError(f'Sem conexão com o Google AI Studio: {e}', 502)
+        cands = data.get('candidates') or []
+        if not cands:
+            reason = (data.get('promptFeedback') or {}).get('blockReason')
+            raise _AIError(f'O Gemma não respondeu{" (bloqueio: " + reason + ")" if reason else ""}. Tente novamente.', 502)
+        c = cands[0]
+        # partes "thought" são o raciocínio interno do modelo: ficam de fora
+        text = ''.join(p.get('text', '') for p in (c.get('content') or {}).get('parts', []) if not p.get('thought'))
+        if not text.strip():
+            raise _AIError('O Gemma retornou uma resposta vazia. Tente novamente.', 502)
+        _GEMMA_BUSY.pop(model, None)
+        if c.get('finishReason') == 'MAX_TOKENS':
+            print('Aviso: resposta do Gemma atingiu o limite de tokens e pode estar incompleta.')
+        return text.strip(), model
+    code, detail = last or (503, '')
+    if code == 429:
+        raise _AIError('Limite gratuito do Google AI Studio atingido. Aguarde alguns minutos e tente novamente.', 429)
+    raise _AIError('Os modelos Gemma estão sobrecarregados no momento. Tente de novo em instantes '
+                   'ou escolha o Groq.' + (f' ({detail})' if detail else ''), 503)
+
+
+def _ask_groq(prompt, question):
+    from groq import Groq
     try:
-        from groq import Groq
-
-        client = Groq(api_key=api_key)
-
-        chat_completion = client.chat.completions.create(
-            messages=messages_payload,
-            model="openai/gpt-oss-120b",
+        completion = Groq(api_key=_env_key('GROQ_API_KEY')).chat.completions.create(
+            messages=[{'role': 'system', 'content': prompt}, question],
+            model='openai/gpt-oss-120b',
             temperature=0.4,
             top_p=0.85,
-            reasoning_effort="medium",
-            # Folga para raciocínio + resposta longa; sem isso a resposta pode ser cortada no limite padrão (~3k)
-            max_completion_tokens=16000,
+            reasoning_effort='medium',
+            max_completion_tokens=16000,       # raciocínio + resposta longa sem corte
         )
-
-        choice = chat_completion.choices[0]
-        ai_text = choice.message.content
-        if not ai_text:
-            return jsonify({'error': "O Groq retornou uma resposta vazia. Tente novamente."}), 502
-        if choice.finish_reason == 'length':
-            print("Aviso: resposta do Groq atingiu o limite de tokens e pode estar incompleta.")
-
-        # Extrair KEYWORDS: usadas na busca de artigos (OpenAlex)
-        import re
-        keywords_list = []
-        match = re.search(r'KEYWORDS:?\*?\*?\s*\*?\*?\s*(.*)', ai_text, re.IGNORECASE)
-        if match:
-            kw_str = match.group(1)
-            kw_str = re.sub(r'[*_#`]', '', kw_str)
-            keywords_list = [k.strip() for k in kw_str.split(',') if k.strip()]
-            # Remover a linha inteira contendo as KEYWORDS do texto original
-            ai_text = re.sub(r'(?i)^.*KEYWORDS:?.*$', '', ai_text, flags=re.MULTILINE).strip()
-            
-        year_from, year_to = _parse_year_range(data)
-        suggested_papers = fetch_papers_from_keywords(keywords_list, taxa, year_from, year_to)
-        
-        return jsonify({
-            'result': ai_text,
-            'papers': suggested_papers
-        })
-        
     except Exception as e:
         traceback.print_exc()
         msg = str(e)
         if '429' in msg or 'rate_limit' in msg.lower():
-            return jsonify({'error': "Limite gratuito do Groq atingido. Aguarde alguns minutos e tente novamente."}), 429
-        return jsonify({'error': f"Erro na requisição ao Groq: {msg}"}), 500
+            raise _AIError('Limite gratuito do Groq atingido. Aguarde alguns minutos e tente novamente.', 429)
+        raise _AIError(f'Erro na requisição ao Groq: {msg}')
+    choice = completion.choices[0]
+    if not choice.message.content:
+        raise _AIError('O Groq retornou uma resposta vazia. Tente novamente.', 502)
+    if choice.finish_reason == 'length':
+        print('Aviso: resposta do Groq atingiu o limite de tokens e pode estar incompleta.')
+    return choice.message.content.strip(), 'openai/gpt-oss-120b'
 
-# ─── Static Files Router ─────────────────────────────────────────────────────
+
+@app.route('/api/ai_providers')
+@login_required
+def ai_providers():
+    provs = _ai_providers()
+    return jsonify({'providers': provs, 'default': provs[0]['id'] if provs else None})
+
+
+@app.route('/api/ai_interpret', methods=['POST'])
+@login_required
+def ai_interpret():
+    provs = [p['id'] for p in _ai_providers()]
+    if not provs:
+        return jsonify({'error': 'Nenhuma chave de IA configurada. Adicione no arquivo .env a GEMINI_API_KEY '
+                                 '(gratuita em aistudio.google.com) ou a GROQ_API_KEY (console.groq.com).'}), 400
+    data = request.json or {}
+    provider = data.get('provider') if data.get('provider') in provs else provs[0]
+    taxa = data.get('taxa') or []
+    newick = data.get('newick', '')
+    unrooted = bool(data.get('unrooted'))
+    facts = mytrees.extract_tree_facts(newick, outgroup_name=None if unrooted else data.get('outgroup'),
+                                       taxa=data.get('treeTaxa') or taxa or None,
+                                       unrooted=unrooted) if newick else '{}'
+    characters = _character_context(data.get('characters') or [], data.get('cladeCharacters') or [])
+    prompt = SYSTEM_PROMPT.format(
+        facts=facts, method=data.get('method') or 'não informado', stats=data.get('stats', {}),
+        characters=(f'\nCARACTERES DA MATRIZ E SINAPOMORFIAS (calculados pelo MyTrees na árvore acima):\n'
+                    f'{characters}\n' if characters else ''))
+    # só a última mensagem: cada pergunta é respondida sem o histórico
+    history = data.get('messages') or []
+    question = history[-1] if history else {'role': 'user', 'content': DEFAULT_QUESTION}
+
+    try:
+        text, model = (_ask_gemma if provider == 'gemma' else _ask_groq)(prompt, question)
+    except _AIError as e:
+        return jsonify({'error': str(e)}), e.status
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'error': f'Erro na IA: {e}'}), 500
+    return jsonify({'result': text, 'provider': provider, 'model': model})
+
+
+# ─── Páginas ─────────────────────────────────────────────────────────────────
 
 @app.route('/')
 def serve_landing():
-    # Public marketing landing page
-    return send_from_directory(frontend_dir, 'index.html')
+    return send_from_directory(FRONTEND_DIR, 'index.html')
+
 
 @app.route('/app')
 def serve_app():
-    # The phylogenetics workspace (SPA); gated by the login overlay
-    return send_from_directory(frontend_dir, 'app.html')
+    return send_from_directory(FRONTEND_DIR, 'app.html')
+
 
 @app.route('/<path:path>')
 def serve_static(path):
-    full = os.path.join(frontend_dir, path)
-    if os.path.isfile(full):
-        return send_from_directory(frontend_dir, path)
-    # Unknown path → fall back to the landing page
-    return send_from_directory(frontend_dir, 'index.html')
+    if os.path.isfile(os.path.join(FRONTEND_DIR, path)):
+        return send_from_directory(FRONTEND_DIR, path)
+    return send_from_directory(FRONTEND_DIR, 'index.html')
+
 
 if __name__ == '__main__':
-    # Make sure frontend dir exists
-    os.makedirs(frontend_dir, exist_ok=True)
-    debug = os.environ.get('FLASK_DEBUG', '0') == '1'
+    # as corridas da Bayesiana rodam em processos: necessário no executável
+    import multiprocessing
+    multiprocessing.freeze_support()
     port = int(os.environ.get('PORT', '5000'))
-
-    url = f"http://localhost:{port}"
-    print(f"Iniciando MyTrees em {url}  (debug={debug})")
-    print(f"Servindo arquivos estáticos de: {frontend_dir}")
-
-    # When running as a frozen executable, automatically open the browser
-    if _is_frozen():
+    url = f'http://localhost:{port}'
+    print(f'Iniciando MyTrees em {url}')
+    if FROZEN:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-
-    app.run(host='0.0.0.0', port=port, debug=debug)
+    app.run(host='0.0.0.0', port=port, debug=os.environ.get('FLASK_DEBUG', '0') == '1')
