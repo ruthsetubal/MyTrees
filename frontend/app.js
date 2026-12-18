@@ -864,7 +864,7 @@ function renderBayesProgress(p, stopping) {
             ? 'Parando: montando a árvore com as amostras feitas até agora…'
             : `${p.runs} corridas ${mode}, ${p.chains === 1 ? '1 cadeia' : p.chains + ' cadeias (MC³)'} cada` +
               (lnl ? `. lnL atual: ${lnl}` : '') +
-              (target ? '. Para sozinha quando ASDSF, ESS e PSRF atingirem os alvos.' : '.');
+              (target ? '. Para sozinha quando o ASDSF atingir o alvo (como o MrBayes); ESS e PSRF aparecem como aviso.' : '.');
     }
     const btn = byId('bp-stop');
     if (btn && stopping) { btn.disabled = true; btn.textContent = 'Parando…'; }
@@ -898,8 +898,10 @@ function renderBayesDiagnostics(st) {
     const priorOnly = st.bayes_prior_only
         ? '<p class="bd-verdict bd-no">Análise SEM DADOS: amostra só a prior. A árvore e as probabilidades não dizem nada sobre os táxons; use a tabela "A MCMC reproduz a prior?" abaixo.</p>' : '';
     const verdict = priorOnly + (st.bayes_converged
-        ? '<p class="bd-verdict bd-ok">Critérios de convergência atingidos: as corridas concordam na topologia (ASDSF) e nos parâmetros (PSRF), e a amostra efetiva é suficiente (ESS). Isso é necessário, mas não prova a convergência: confira no traço abaixo se as corridas oscilam em torno do mesmo nível, sem tendência.</p>' +
-          (st.bayes_ess_min != null && st.bayes_ess_min < good
+        ? '<p class="bd-verdict bd-ok">As corridas convergiram na topologia (ASDSF abaixo de 0,01, o critério de parada do MrBayes). Isso é necessário, mas não prova a convergência: confira no traço abaixo se as corridas oscilam em torno do mesmo nível, sem tendência.</p>' +
+          (st.bayes_params_ok === false
+            ? '<p class="bd-text">Atenção aos parâmetros: PSRF ou ESS (em vermelho) ainda fora do alvo. As médias e os intervalos de 95% dos parâmetros do modelo ficam aproximados; para estimá-los bem, rode mais gerações.</p>'
+          : st.bayes_ess_min != null && st.bayes_ess_min < good
             ? `<p class="bd-text">ESS mínimo de ${num(st.bayes_ess_min)}: basta para as médias, mas os intervalos de 95% ficam aproximados. Para publicar, prefira ESS ≥ ${num(good)} (desligue a parada automática ou rode mais gerações).</p>` : '')
         : '<p class="bd-verdict bd-no">Critérios de convergência NÃO atingidos: as probabilidades posteriores são provisórias. Os valores em vermelho mostram o que falta.</p>');
     const crit = `<div class="bd-crit">
@@ -1186,7 +1188,9 @@ function updateUIElementsWithResults(data) {
     if (st.bayes_generations !== undefined) {
         const fmt = (x) => Number(x).toLocaleString('pt-BR');
         const conv = st.bayes_prior_only ? 'SEM DADOS (só a prior)'
-            : st.bayes_converged === true ? 'critérios de convergência atingidos (ASDSF, PSRF e ESS)'
+            : st.bayes_converged === true ? (st.bayes_params_ok === false
+                ? 'topologia convergiu (ASDSF); PSRF/ESS fora do alvo: veja o diagnóstico'
+                : 'convergiu (ASDSF, PSRF e ESS nos alvos)')
             : st.bayes_converged === false ? 'critérios NÃO atingidos: veja o diagnóstico'
             : st.bayes_asdsf < 0.01 ? 'boa convergência' : st.bayes_asdsf <= 0.05 ? 'convergência aceitável' : 'não convergiu';
         const acc = st.bayes_acceptance || {};

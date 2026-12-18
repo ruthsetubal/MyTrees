@@ -31,11 +31,12 @@
   concordância entre as corridas não prova convergência).
 * Sem limite fixo de tempo: a análise informa o progresso, pode ser parada a
   qualquer momento (o resultado usa as amostras já feitas) e para sozinha
-  quando converge. A parada exige os três tipos de diagnóstico (Ronquist et
-  al. 2009, The Phylogenetic Handbook, cap. 7): concordância da topologia
-  entre as corridas (ASDSF abaixo do alvo), dos parâmetros contínuos (PSRF de
-  todos ≤ 1,02) e amostra efetiva suficiente (ESS ≥ 200 em todos). O máximo
-  de gerações é só um teto.
+  quando converge. Como no MrBayes (stoprule), a parada olha só a
+  concordância da topologia entre as corridas (ASDSF abaixo do alvo, 0,01).
+  PSRF (≤ 1,02) e ESS (≥ 200) de cada parâmetro continuam calculados e,
+  se não forem atingidos, viram aviso no resultado (como o sump do MrBayes):
+  as médias e os intervalos dos parâmetros ficam aproximados. O máximo de
+  gerações é só um teto.
 * Resumo: 25% de burn-in por corrida, consenso de maioria (halfcompat) com a
   probabilidade posterior de cada clado; tabelas como as do sump/sumt do
   MrBayes (média, intervalo de credibilidade de 95%, PSRF e ESS de cada
@@ -793,7 +794,8 @@ def _start_workers(cfgs, parallel: bool):
     return q, ev, threads, False
 
 
-def _criteria_ok(diag) -> bool:
+def _params_ok(diag) -> bool:
+    """PSRF e ESS de todos os parâmetros nos alvos (não decide a parada)."""
     return (diag['ess_min'] is not None and diag['ess_min'] >= MIN_ESS
             and diag['psrf_max'] is not None and diag['psrf_max'] <= MAX_PSRF)
 
@@ -895,15 +897,14 @@ def bayesian_tree(seqs: Dict[str, str], model: str = 'JC69', gamma: bool = False
                 if enough and (now - last_diag >= DIAG_EVERY or all(r['done'] for r in runs)):
                     last_diag = now
                     diag = _diagnostics(posts)
-                if (stop_asdsf and asdsf is not None and not ev.is_set() and asdsf < stop_asdsf
-                        and enough and _criteria_ok(diag)):
-                    if last_diag != now:             # confirma com as amostras de agora
+                # parada como a do MrBayes (stoprule): só o ASDSF
+                if stop_asdsf and asdsf is not None and not ev.is_set() and asdsf < stop_asdsf and enough:
+                    if last_diag != now:             # diagnóstico das amostras usadas no resumo
                         last_diag = now
                         diag = _diagnostics(posts)
-                    if _criteria_ok(diag):
-                        stop_reason = 'converged'
-                        frozen = True
-                        ev.set()
+                    stop_reason = 'converged'
+                    frozen = True
+                    ev.set()
                 if progress:
                     progress({
                         'generation': gen_min, 'generations': generations, 'runs': nruns, 'chains': nchains,
@@ -995,8 +996,8 @@ def _summarize(runs, taxa, data, mname, gamma, generations, samplefreq, nchains,
     split_table = _split_table(post, pp, freq_runs, taxa, outgroup)
     topo = _topology_sets(post)
     ess_min, psrf_max = diag['ess_min'], diag['psrf_max']
-    converged = (asdsf <= 0.01 and ess_min is not None and ess_min >= MIN_ESS
-                 and psrf_max is not None and psrf_max <= MAX_PSRF)
+    converged = asdsf <= 0.01                # critério do MrBayes: topologia
+    params_ok = _params_ok(diag)             # PSRF e ESS: só aviso
 
     tree.metadata.update({
         'method': 'Bayesian Inference',
@@ -1026,6 +1027,7 @@ def _summarize(runs, taxa, data, mname, gamma, generations, samplefreq, nchains,
         'bayes_psrf_max': round(psrf_max, 3) if psrf_max is not None else None,
         'bayes_worst_psrf': diag['worst_psrf'],
         'bayes_converged': converged,
+        'bayes_params_ok': params_ok,
         'bayes_param_table': param_table,
         'bayes_split_table': split_table,
         'bayes_topologies': topo,
@@ -1174,27 +1176,32 @@ def _bayes_notes(stop_reason, gen, asdsf, diag, topo, converged) -> str:
         notes.append(f'Tempo máximo atingido na geração {gfmt}.')
     elif stop_reason == 'max':
         notes.append(f'Máximo de gerações atingido ({gfmt}).')
-    problems = []
+    problems, warn = [], []
     if asdsf > 0.05:
         problems.append(f'as corridas discordam sobre a topologia (ASDSF {_dec(asdsf)}, acima de 0,05)')
     elif asdsf > 0.01:
         problems.append(f'a concordância entre as corridas é só aceitável (ASDSF {_dec(asdsf)}; o ideal é abaixo de 0,01)')
     ess, worst = diag['ess_min'], diag['worst_ess']
     if ess is not None and ess < MIN_ESS:
-        problems.append(f'a amostra efetiva é pequena (ESS {round(ess)} em {worst}, abaixo de {MIN_ESS}): '
+        warn.append(f'a amostra efetiva é pequena (ESS {round(ess)} em {worst}, abaixo de {MIN_ESS}): '
                         'as amostras são muito correlacionadas entre si')
     psrf, worst_p = diag['psrf_max'], diag['worst_psrf']
     if psrf is not None and psrf > MAX_PSRF:
-        problems.append(f'as corridas ainda estimam valores diferentes para {worst_p} '
+        warn.append(f'as corridas ainda estimam valores diferentes para {worst_p} '
                         f'(PSRF {_dec(psrf)}, acima de {_dec(MAX_PSRF)})')
     if problems:
-        notes.append('A análise NÃO convergiu: ' + '; '.join(problems) + '. As probabilidades posteriores '
+        notes.append('A análise NÃO convergiu: ' + '; '.join(problems + warn) + '. As probabilidades posteriores '
                      'são provisórias e podem estar infladas. Rode por mais gerações ou use cadeias aquecidas (MC³).')
     elif converged:
-        notes.append('Critérios de convergência atingidos (ASDSF, PSRF e ESS). Isso é necessário, mas não '
-                     'prova a convergência (não existe regra automática de parada confiável): confira se o '
-                     'traço da lnL das corridas oscila em torno do mesmo nível, sem tendência.')
-        if ess is not None and ess < GOOD_ESS:
+        notes.append('As corridas convergiram na topologia (ASDSF abaixo de 0,01, o critério de parada do '
+                     'MrBayes). Isso é necessário, mas não prova a convergência (não existe regra automática '
+                     'de parada confiável): confira se o traço da lnL das corridas oscila em torno do mesmo '
+                     'nível, sem tendência.')
+        if warn:
+            notes.append('Atenção aos parâmetros: ' + '; '.join(warn) + '. As médias e os intervalos de 95% '
+                         'dos parâmetros do modelo ficam aproximados; para estimá-los bem, rode mais '
+                         'gerações (desligue a parada automática ou diminua o alvo do ASDSF).')
+        elif ess is not None and ess < GOOD_ESS:
             good = f'{GOOD_ESS:,}'.replace(',', '.')
             notes.append(f'O ESS mínimo ({round(ess)}, em {worst}) basta para as médias, mas os intervalos de '
                          f'credibilidade de 95% ficam aproximados; para publicar, rode até ESS ≥ {good} '

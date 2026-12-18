@@ -64,7 +64,7 @@ STAT_KEYS = ('log_likelihood', 'aic', 'aicc', 'bic', 'ml_model', 'ml_params', 'm
              'bayes_mean_lnl', 'bayes_sd_lnl', 'bayes_acceptance', 'bayes_seconds', 'bayes_note',
              'bayes_chains', 'bayes_parallel', 'bayes_psrf_tl', 'bayes_swap_rate', 'bayes_stop_reason',
              'bayes_history', 'bayes_ess_min', 'bayes_worst_ess', 'bayes_psrf_max', 'bayes_worst_psrf',
-             'bayes_converged', 'bayes_param_table', 'bayes_split_table', 'bayes_topologies', 'bayes_trace',
+             'bayes_converged', 'bayes_params_ok', 'bayes_param_table', 'bayes_split_table', 'bayes_topologies', 'bayes_trace',
              'bayes_ess_good', 'bayes_brlen_prior', 'bayes_prior_only', 'bayes_lambda', 'bayes_prior_check')
 MP_KEYS = ('mp_replicates', 'mp_best_hits', 'mp_n_trees', 'mp_length', 'mp_consensus',
            'mp_majority_cutoff', 'mp_pool_capped', 'mp_plateau_incomplete')

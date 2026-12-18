@@ -510,10 +510,12 @@ Bayesiana, ou chamar programas externos quando estiverem instalados.
   - Ainda não há pesagem implícita (implied weighting) do TNT.
   - A inferência Bayesiana é bem mais lenta que o MrBayes. Na prática,
     funciona bem até uns 60 táxons; com 100 a 200 táxons, pode levar
-    muitas horas. Desde 12/2026, a parada automática exige ASDSF, PSRF
-    de todos os parâmetros e tamanho efetivo de amostra (ESS), e as
-    corridas partem de árvores diferentes; por isso as análises ficaram
-    mais longas, mas não declaram mais convergência cedo demais.
+    muitas horas. A parada automática é a do MrBayes (stoprule): só o
+    ASDSF abaixo do alvo. PSRF e tamanho efetivo de amostra (ESS) de
+    cada parâmetro continuam calculados e, fora do alvo, viram aviso no
+    resultado (as médias e os intervalos dos parâmetros ficam
+    aproximados). As corridas partem de árvores diferentes, para que a
+    concordância entre elas tenha valor.
     Mesmo assim, não existe regra automática de parada confiável
     (Nascimento, dos Reis & Yang 2017): a parada é uma heurística, e o
     traço da lnL deve ser conferido. Para intervalos de 95% precisos,
